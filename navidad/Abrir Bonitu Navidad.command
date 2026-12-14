@@ -1,5 +1,5 @@
 #!/bin/bash
-# Doble clic en el Finder para abrir Navidad Izertis con un servidor local.
+# Doble clic en el Finder para abrir Bonitu Navidad con un servidor local.
 # Hace falta para descargar el árbol (abriendo index.html directamente, el
 # navegador lo bloquea). Deja abierta esta ventana de Terminal mientras uses
 # la app; ciérrala para terminar.

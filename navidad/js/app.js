@@ -1,5 +1,5 @@
 /* =====================================================================
- * Navidad Izertis — lógica principal
+ * Bonitu Navidad — lógica principal
  * ---------------------------------------------------------------------
  * Árbol de Navidad virtual que se decora arrastrando adornos.
  * JavaScript vanilla, sin dependencias ni paso de build.
@@ -29,7 +29,8 @@
 
   /* ---------- 1. Configuración ---------------------------------------- */
 
-  /** Clave de localStorage donde se guarda el árbol. */
+  /** Clave de localStorage donde se guarda el árbol. Conserva el nombre antiguo de la app
+   *  a propósito: cambiarla haría perder los árboles ya guardados (igual con CLAVE_MUSICA). */
   const CLAVE_ALMACEN = 'navidad-izertis:arbol:v1';
 
   /** Número máximo de pasos que se pueden deshacer. */
@@ -1534,7 +1535,7 @@
       if (urlJpg) URL.revokeObjectURL(urlJpg);
       urlVistaPrevia = URL.createObjectURL(png);
       urlJpg = URL.createObjectURL(jpg);
-      const nombre = `arbol-navidad-izertis-${new Date().toISOString().slice(0, 10)}`;
+      const nombre = `arbol-bonitu-navidad-${new Date().toISOString().slice(0, 10)}`;
       vistaPrevia.src = urlVistaPrevia;
       enlaceDescarga.href = urlVistaPrevia;
       enlaceDescarga.download = `${nombre}.png`;
@@ -1547,7 +1548,7 @@
     } catch (err) {
       console.error('Error al generar la imagen:', err);
       anunciar(MODO_ARCHIVO
-        ? 'No se pudo preparar la descarga: falta js/recursos-locales.js. Ejecuta «node tools/build-catalog.js» o abre la app con «Abrir Navidad Izertis.command».'
+        ? 'No se pudo preparar la descarga: falta js/recursos-locales.js. Ejecuta «node tools/build-catalog.js» o abre la app con «Abrir Bonitu Navidad.command».'
         : 'No se pudo generar la imagen. Inténtalo de nuevo.');
     } finally {
       btnTerminar.textContent = textoOriginal;
@@ -1570,7 +1571,7 @@
   async function compartirArbol() {
     if (!archivoCompartir) return;
     try {
-      await navigator.share({ files: [archivoCompartir], title: 'Mi árbol de Navidad Izertis' });
+      await navigator.share({ files: [archivoCompartir], title: 'Mi árbol de Bonitu Navidad' });
     } catch (err) {
       if (err?.name === 'AbortError') return; // el usuario cerró la hoja de compartir
       console.warn('No se pudo compartir la imagen:', err);

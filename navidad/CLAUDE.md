@@ -1,9 +1,14 @@
-# Navidad Izertis
+# Bonitu Navidad
 
-Árbol de Navidad virtual en pixel art 16-bit para el concurso navideño de
-Izertis (diciembre de 2026). Cada participante decora el árbol arrastrando
-adornos, descarga el resultado en JPG o PNG y lo envía por email. **No tiene
-nada que ver con Bonitu Plays**: solo comparte carpeta.
+Árbol de Navidad virtual en pixel art 16-bit. Se decora arrastrando adornos y
+el resultado se descarga en JPG o PNG (o se comparte desde el móvil). **La
+imagen no se envía a ningún sitio**: no hay backend, email ni recogida de
+datos. No comparte código con Bonitu Plays.
+
+Nació como "Navidad Izertis", para un concurso de esa empresa. El 2026-12-14
+se quitaron el logo, el email del concurso y el nombre. Queda una huella a
+propósito: las claves de `localStorage` empiezan por `navidad-izertis:`, porque
+renombrarlas borraría los árboles que la gente ya tiene guardados.
 
 **El manual completo está en [README.md](README.md)** (estructura, ejecución en
 local, cómo añadir adornos, controles, versión móvil, exportación). Léelo antes
@@ -40,7 +45,7 @@ de tocar nada. Este archivo recoge solo lo que un agente necesita además.
    `(orientation: portrait)` de `css/styles.css`.
 5. Las posiciones se guardan en % de un lienzo 4:3 fijo en `localStorage`
    (`navidad-izertis:arbol:v1`). Si cambias su formato, sube la versión de la
-   clave para no restaurar árboles incompatibles.
+   clave para no restaurar árboles incompatibles. No cambies el prefijo.
 6. La exportación usa un tamaño que es múltiplo entero de los píxeles del
    vídeo, con `imageSmoothingEnabled = false`. No lo cambies o el pixel art se
    deforma.
@@ -55,6 +60,6 @@ horizontal y en vertical (versión móvil).
 
 ## Detalle conocido
 
-El comentario de `Abrir Navidad Izertis.command` dice que el servidor hace falta
+El comentario de `Abrir Bonitu Navidad.command` dice que el servidor hace falta
 para descargar el árbol. Ya no es así: con `js/recursos-locales.js` también
 funciona desde `file://`, como explica el README.

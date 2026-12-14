@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Navidad Izertis</title>
-  <meta name="description" content="Decora tu árbol de Navidad pixel art arrastrando adornos y participa en el concurso.">
+  <title>Bonitu Navidad</title>
+  <meta name="description" content="Decora tu árbol de Navidad pixel art arrastrando adornos y descárgalo como imagen.">
   <meta name="theme-color" content="#24224A">
   <!-- Icono: un pequeño abeto pixelado dibujado en SVG -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%233bb273' d='M3 0h2v2h1v2h1v2H1V4h1V2h1z'/%3E%3Cpath fill='%23ffcc4d' d='M3 0h2v1H3z'/%3E%3Cpath fill='%238a5a3c' d='M3 6h2v2H3z'/%3E%3C/svg%3E">
@@ -31,9 +31,6 @@
   <audio id="musica" src="assets/bgmusic.mp3" loop preload="auto"></audio>
 
   <div class="app">
-    <!-- Logo de Izertis, fijo arriba a la izquierda (deja pasar los clics: se puede soltar adornos debajo) -->
-    <img class="logo" src="assets/izertis-logo-pixel-fine.svg" alt="Izertis" width="96" height="96" draggable="false">
-
     <!-- LIENZO: árbol + adornos colocados (relación de aspecto fija 4:3) -->
     <main class="escena" id="escena" tabindex="-1" aria-label="Lienzo con el árbol de Navidad">
       <img class="arbol" id="arbol" src="assets/tree.svg" alt="Abeto de Navidad pixel art" draggable="false">
@@ -69,7 +66,7 @@
       </button>
 
       <header class="panel__cabecera">
-        <h1 class="titulo" id="titulo-app">Navidad <span>Izertis</span></h1>
+        <h1 class="titulo" id="titulo-app">Bonitu <span>Navidad</span></h1>
         <button type="button" class="control boton-musica" id="btn-musica"
                 aria-label="Música de fondo" aria-pressed="true" title="Silenciar la música (M)"></button>
 
@@ -135,7 +132,7 @@
     </form>
   </dialog>
 
-  <!-- MODAL: resultado final, descargas y cómo participar en el concurso -->
+  <!-- MODAL: resultado final y descargas -->
   <dialog class="modal ventana" id="modal" aria-labelledby="titulo-modal">
     <button type="button" class="modal__cerrar control" id="btn-cerrar-modal" aria-label="Cerrar" title="Cerrar" data-icono="eliminar"></button>
     <h2 class="modal__titulo" id="titulo-modal">¡Tu árbol está listo!</h2>
@@ -143,19 +140,11 @@
     <div class="modal__cuerpo">
       <img class="vista-previa" id="vista-previa" alt="Vista previa de tu árbol de Navidad decorado">
 
-      <!-- Cómo participar: el árbol se envía por email a mano -->
-      <div class="participar">
-        <p class="participar__texto">
-          Descarga tu árbol y envíalo a
-          <a href="mailto:mlenard@izertis.com?subject=Concurso%20de%20Navidad%20Izertis">mlenard@izertis.com</a>
-          para participar en el concurso.
-        </p>
-        <div class="descargas">
-          <a class="boton boton--principal" id="btn-descargar-jpg" href="#" download="arbol-navidad-izertis.jpg">Descargar JPG</a>
-          <a class="boton" id="btn-descargar" href="#" download="arbol-navidad-izertis.png">Descargar PNG</a>
-          <!-- Solo si el navegador puede compartir archivos (sobre todo en móvil: Mail, etc.) -->
-          <button type="button" class="boton" id="btn-compartir" hidden>Compartir</button>
-        </div>
+      <div class="descargas">
+        <a class="boton boton--principal" id="btn-descargar-jpg" href="#" download="arbol-bonitu-navidad.jpg">Descargar JPG</a>
+        <a class="boton" id="btn-descargar" href="#" download="arbol-bonitu-navidad.png">Descargar PNG</a>
+        <!-- Solo si el navegador puede compartir archivos (sobre todo en móvil: Mail, etc.) -->
+        <button type="button" class="boton" id="btn-compartir" hidden>Compartir</button>
       </div>
     </div>
   </dialog>

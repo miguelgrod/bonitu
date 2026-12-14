@@ -1,5 +1,5 @@
 /* =====================================================================
-   Navidad Izertis — estilos
+   Bonitu Navidad — estilos
    ---------------------------------------------------------------------
    Estética pixel art retro 16-bit. Las medidas "de píxel" de la interfaz
    son múltiplos de 3 px (o de 2 px en los marcos finos) para respetar la
@@ -37,9 +37,6 @@
 
   /* Ancho del panel derecho: ~25 % en 16:9, con mínimo y máximo razonables */
   --ancho-panel: clamp(17rem, 25vw, 32rem);
-
-  /* Lado del logo de la esquina superior izquierda */
-  --ancho-logo: clamp(48px, 9vmin, 112px);
 
   /* Marcos pixelados (SVG de 7×7 "píxeles" escalado a 3 px o 2 px por píxel).
      Contorno oscuro con esquinas recortadas + borde claro + filete lavanda. */
@@ -118,21 +115,6 @@ select {
   align-items: flex-end;          /* el lienzo se apoya en la parte inferior ("el suelo") */
   user-select: none;
   -webkit-user-select: none;
-}
-
-
-/* Logo de Izertis: fijo en la esquina superior izquierda, siempre visible
-   por encima del lienzo. No captura el puntero, así que no estorba al decorar. */
-.logo {
-  position: fixed;
-  top: max(12px, env(safe-area-inset-top, 0px));     /* respeta el notch de los móviles */
-  left: max(12px, env(safe-area-inset-left, 0px));
-  z-index: 2;
-  width: var(--ancho-logo);
-  height: auto;
-  border: 3px solid var(--azul-oscuro);
-  box-shadow: 3px 3px 0 var(--azul-oscuro);
-  pointer-events: none;
 }
 
 
@@ -700,27 +682,6 @@ body.arrastrando * {
   align-items: center;
 }
 
-/* Cómo participar: instrucción + botones de descarga */
-.participar {
-  display: grid;
-  gap: 18px;
-}
-
-.participar__texto {
-  margin: 0;
-  font-size: 12px;
-  line-height: 2;
-}
-
-.participar__texto a {
-  color: var(--oro);
-  overflow-wrap: anywhere;
-}
-
-.participar__texto a:hover {
-  color: var(--tinta);
-}
-
 .descargas {
   display: grid;
   gap: 8px;
@@ -954,7 +915,7 @@ body.arrastrando * {
     display: contents;
   }
 
-  /* El título queda para los lectores de pantalla (el logo ya identifica la app) */
+  /* El título queda para los lectores de pantalla (no cabe en la bandeja) */
   .titulo {
     position: absolute;
     width: 1px;
@@ -1105,12 +1066,12 @@ body.arrastrando * {
     font-size: 8px;
   }
 
-  /* El aviso, arriba, a la derecha del logo (abajo taparía la bandeja) */
+  /* El aviso, arriba (abajo taparía la bandeja) */
   .aviso {
     top: max(12px, env(safe-area-inset-top, 0px));
     bottom: auto;
-    left: calc(var(--ancho-logo) + 24px);
-    max-width: calc(100vw - var(--ancho-logo) - 36px);
+    left: max(12px, env(safe-area-inset-left, 0px));
+    max-width: calc(100vw - 24px);
   }
 
   .modal__cuerpo {

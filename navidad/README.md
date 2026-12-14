@@ -1,6 +1,6 @@
-# Navidad Izertis
+# Bonitu Navidad
 
-Árbol de Navidad virtual en pixel art retro 16-bit: arrastra adornos desde el panel hasta el árbol, colócalos a tu gusto y exporta el resultado como PNG para el concurso.
+Árbol de Navidad virtual en pixel art retro 16-bit: arrastra adornos desde el panel hasta el árbol, colócalos a tu gusto y descarga el resultado como imagen JPG o PNG. Se publica en https://bonitu.es/navidad/.
 
 Es HTML, CSS y JavaScript sin frameworks ni paso de build. La única dependencia externa es la fuente [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) de Google Fonts.
 
@@ -12,13 +12,12 @@ css/styles.css
 js/app.js               Lógica: panel, drag & drop, guardado, exportación
 js/ornaments.js         Catálogo de adornos (GENERADO: no editar a mano)
 js/recursos-locales.js  Copia de vídeo, árbol y adornos para descargar desde file:// (GENERADO)
-Abrir Navidad Izertis.command  Doble clic (macOS) para probar en local con servidor
+Abrir Bonitu Navidad.command   Doble clic (macOS) para probar en local con servidor
 tools/servidor.js       Servidor local mínimo (Node, sin dependencias)
 tools/build-catalog.js  Regenera js/ornaments.js
 tools/nombres.json      Nombres en español y orden de las categorías
 assets/background.mp4   Vídeo de fondo en bucle (7 s, 1280×720)
 assets/bgmusic.mp3      Música de fondo en bucle (copia de audio/bgmusic.mp3)
-assets/izertis-logo-pixel-fine.svg  Logo fijo arriba a la izquierda
 assets/tree.svg         Abeto sin adornos, fondo transparente
 assets/ornaments/CATEGORIA/NOMBRE.svg
 assets/animadas/        Guirnaldas con luces parpadeantes (GENERADO por build-catalog.js)
@@ -32,7 +31,7 @@ Basta con abrir **`index.html` con doble clic**: funciona todo, también la desc
 
 También puedes abrirla con un servidor local:
 
-**En macOS, con doble clic:** abre **`Abrir Navidad Izertis.command`**. Arranca un pequeño servidor local (`tools/servidor.js`, Node sin dependencias) y abre la app en el navegador. Deja abierta la ventana de Terminal mientras la uses y ciérrala para terminar. Desde la terminal, en cualquier sistema, el equivalente es `node tools/servidor.js --abrir`. El servidor solo escucha en tu ordenador, no guarda caché (cada recarga ve los últimos cambios) y, si el puerto 8080 está ocupado, usa el siguiente libre.
+**En macOS, con doble clic:** abre **`Abrir Bonitu Navidad.command`**. Arranca un pequeño servidor local (`tools/servidor.js`, Node sin dependencias) y abre la app en el navegador. Deja abierta la ventana de Terminal mientras la uses y ciérrala para terminar. Desde la terminal, en cualquier sistema, el equivalente es `node tools/servidor.js --abrir`. El servidor solo escucha en tu ordenador, no guarda caché (cada recarga ve los últimos cambios) y, si el puerto 8080 está ocupado, usa el siguiente libre.
 
 **Con Visual Studio Code y Live Server**
 
@@ -122,10 +121,8 @@ Con la pantalla en vertical (móviles, tablets o una ventana más alta que ancha
 - **Quitar un adorno.** Se arrastra hasta la bandeja, igual que al panel en escritorio.
 - **Compartir.** En el modal final aparece el botón **«Compartir»** si el navegador sabe compartir archivos (iPhone, Android). Abre la hoja de compartir del sistema con el JPG, por ejemplo para enviarlo por Mail. Si el navegador no puede, el botón no se muestra.
 
-El árbol se guarda en `localStorage` (clave `navidad-izertis:arbol:v1`) y se restaura al recargar. Las posiciones se guardan en % de un lienzo con proporción fija 4:3, así que se mantienen al cambiar el tamaño de la ventana.
+El árbol se guarda en `localStorage` (clave `navidad-izertis:arbol:v1`, que conserva el nombre antiguo de la app para no perder los árboles guardados) y se restaura al recargar. Las posiciones se guardan en % de un lienzo con proporción fija 4:3, así que se mantienen al cambiar el tamaño de la ventana.
 
-## Exportación y concurso
+## Exportación
 
-**Terminar árbol** compone la imagen en un `<canvas>` (con `imageSmoothingEnabled = false`). La imagen incluye el fotograma actual del vídeo, recortado a lo que se ve detrás del lienzo, más el árbol y los adornos. Para que el pixel art del fondo no se deforme, el tamaño es un múltiplo entero de los píxeles del vídeo: en una pantalla 16:9 sale de 1920×1440. El modal muestra la vista previa, los botones **Descargar JPG** (calidad 0,92, `CALIDAD_JPG` en `js/app.js`) y **Descargar PNG** (sin pérdida), y la instrucción para participar.
-
-**Participar en el concurso:** cada participante descarga su árbol y lo envía por email a **mlenard@izertis.com**. El modal lo indica, y la dirección es un enlace `mailto:` que abre el correo con el asunto «Concurso de Navidad Izertis»; la imagen hay que adjuntarla a mano. El texto y la dirección están en `index.html`, dentro de `<div class="participar">`.
+**Terminar árbol** compone la imagen en un `<canvas>` (con `imageSmoothingEnabled = false`). La imagen incluye el fotograma actual del vídeo, recortado a lo que se ve detrás del lienzo, más el árbol y los adornos. Para que el pixel art del fondo no se deforme, el tamaño es un múltiplo entero de los píxeles del vídeo: en una pantalla 16:9 sale de 1920×1440. El modal muestra la vista previa, los botones **Descargar JPG** (calidad 0,92, `CALIDAD_JPG` en `js/app.js`) y **Descargar PNG** (sin pérdida) y, si el navegador sabe compartir archivos, **Compartir**. La imagen no se envía a ningún sitio: se queda en el dispositivo de quien la descarga.

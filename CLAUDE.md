@@ -10,7 +10,7 @@ aloja varios proyectos independientes que **no comparten código** entre sí.
 |---|---|---|
 | `/` (index.html, js/, css/, src/) | **Bonitu Plays**: juego de 8 niveles | [docs/BONITU-PLAYS.md](docs/BONITU-PLAYS.md) |
 | `recetario/` | **ZampiFood**: recetas para una dieta médica baja en FODMAP | [recetario/CLAUDE.md](recetario/CLAUDE.md) |
-| `navidad/` | **Navidad Izertis**: árbol de Navidad pixel art para un concurso, en bonitu.es/navidad/ | [navidad/CLAUDE.md](navidad/CLAUDE.md) |
+| `navidad/` | **Bonitu Navidad**: árbol de Navidad pixel art que se decora y se descarga, en bonitu.es/navidad/ | [navidad/CLAUDE.md](navidad/CLAUDE.md) |
 | `aviso-legal.html`, `privacidad.html`, `cookies.html` | Páginas legales de Bonitu Plays | — |
 | `referencias/` | Imagen de referencia visual original del juego | — |
 

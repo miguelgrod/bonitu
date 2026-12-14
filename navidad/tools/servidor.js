@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * servidor.js — Servidor web local mínimo para probar Navidad Izertis.
+ * servidor.js — Servidor web local mínimo para probar Bonitu Navidad.
  *
  * Hace falta para DESCARGAR el árbol: si se abre index.html con doble clic
  * (file://), el navegador no deja leer las imágenes ni el vídeo del lienzo.
@@ -11,7 +11,7 @@
  *     node tools/servidor.js 3000       → otro puerto
  *     node tools/servidor.js --abrir    → además abre la app en el navegador
  *
- * En macOS basta con hacer doble clic en «Abrir Navidad Izertis.command».
+ * En macOS basta con hacer doble clic en «Abrir Bonitu Navidad.command».
  */
 'use strict';
 
@@ -136,7 +136,7 @@ function arrancar(puerto, intentos = 20) {
   });
   servidor.listen(puerto, '127.0.0.1', () => {
     const url = `http://localhost:${puerto}/`;
-    console.log(`🎄 Navidad Izertis en ${url}`);
+    console.log(`🎄 Bonitu Navidad en ${url}`);
     console.log('   Deja esta ventana abierta mientras uses la app. Para terminar: Ctrl+C o cierra la ventana.');
     if (ABRIR) abrirNavegador(url);
   });
