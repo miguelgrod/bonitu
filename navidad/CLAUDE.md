@@ -1,7 +1,8 @@
 # Bonitu Navidad
 
 Árbol de Navidad virtual en pixel art 16-bit. Se decora arrastrando adornos y
-el resultado se descarga en JPG o PNG (o se comparte desde el móvil). **La
+el resultado se descarga en JPG (o se comparte desde el móvil). Solo JPG, y
+la interfaz no nombra el formato: así lo pidió Miguel el 2026-12-14. **La
 imagen no se envía a ningún sitio**: no hay backend, email ni recogida de
 datos. No comparte código con Bonitu Plays.
 

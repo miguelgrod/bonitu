@@ -1,6 +1,6 @@
 # Bonitu Navidad
 
-Árbol de Navidad virtual en pixel art retro 16-bit: arrastra adornos desde el panel hasta el árbol, colócalos a tu gusto y descarga el resultado como imagen JPG o PNG. Se publica en https://bonitu.es/navidad/.
+Árbol de Navidad virtual en pixel art retro 16-bit: arrastra adornos desde el panel hasta el árbol, colócalos a tu gusto y descarga el resultado como imagen. Se publica en https://bonitu.es/navidad/.
 
 Es HTML, CSS y JavaScript sin frameworks ni paso de build. La única dependencia externa es la fuente [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) de Google Fonts.
 
@@ -73,7 +73,7 @@ El script avisa de cualquier archivo que siga vacío.
 
 El script lee las dimensiones de cada imagen (`width`/`height` o `viewBox` en los SVG) para mantener sus proporciones.
 
-**Luces que parpadean.** Para cada guirnalda de luces (carpeta `light-garlands` y archivos `light-string`), el script genera en `assets/animadas/` una versión con las bombillas parpadeando. Para ello separa los colores claros (bombillas encendidas) de los oscuros (cable y casquillos), agrupa los píxeles de cada bombilla y les da un estado apagado y otro encendido con halo. Las bombillas se reparten en 3 grupos desfasados. La animación es CSS dentro del propio SVG, así que funciona también abriendo con doble clic. En el lienzo se usa la versión animada; en el panel, la original; y en el PNG exportado salen todas las luces encendidas. La carpeta `assets/animadas/` se borra y se regenera en cada ejecución. El umbral de luminosidad, el brillo de las bombillas apagadas, el halo y la velocidad se ajustan al principio de la sección «Luces parpadeantes» de `tools/build-catalog.js`.
+**Luces que parpadean.** Para cada guirnalda de luces (carpeta `light-garlands` y archivos `light-string`), el script genera en `assets/animadas/` una versión con las bombillas parpadeando. Para ello separa los colores claros (bombillas encendidas) de los oscuros (cable y casquillos), agrupa los píxeles de cada bombilla y les da un estado apagado y otro encendido con halo. Las bombillas se reparten en 3 grupos desfasados. La animación es CSS dentro del propio SVG, así que funciona también abriendo con doble clic. En el lienzo se usa la versión animada; en el panel, la original; y en la imagen exportada salen todas las luces encendidas. La carpeta `assets/animadas/` se borra y se regenera en cada ejecución. El umbral de luminosidad, el brillo de las bombillas apagadas, el halo y la velocidad se ajustan al principio de la sección «Luces parpadeantes» de `tools/build-catalog.js`.
 
 **Tamaño en el árbol.** Cada categoría tiene un tamaño base en `TAMANO_BASE`, al principio de `js/app.js`, expresado en % de la altura del lienzo. Ahí puedes agrandar, por ejemplo, las guirnaldas. Los botones P/M/G multiplican ese tamaño por 0,7, 1 o 1,4. Las guirnaldas, además, se escalan libremente entre ×0,3 y ×3 (`ESCALA_MIN` y `ESCALA_MAX`).
 
@@ -125,4 +125,4 @@ El árbol se guarda en `localStorage` (clave `navidad-izertis:arbol:v1`, que con
 
 ## Exportación
 
-**Terminar árbol** compone la imagen en un `<canvas>` (con `imageSmoothingEnabled = false`). La imagen incluye el fotograma actual del vídeo, recortado a lo que se ve detrás del lienzo, más el árbol y los adornos. Para que el pixel art del fondo no se deforme, el tamaño es un múltiplo entero de los píxeles del vídeo: en una pantalla 16:9 sale de 1920×1440. El modal muestra la vista previa, los botones **Descargar JPG** (calidad 0,92, `CALIDAD_JPG` en `js/app.js`) y **Descargar PNG** (sin pérdida) y, si el navegador sabe compartir archivos, **Compartir**. La imagen no se envía a ningún sitio: se queda en el dispositivo de quien la descarga.
+**Terminar árbol** compone la imagen en un `<canvas>` (con `imageSmoothingEnabled = false`). La imagen incluye el fotograma actual del vídeo, recortado a lo que se ve detrás del lienzo, más el árbol y los adornos. Para que el pixel art del fondo no se deforme, el tamaño es un múltiplo entero de los píxeles del vídeo: en una pantalla 16:9 sale de 1920×1440. El modal muestra la vista previa, el botón **Descargar**, que baja un JPG (calidad 0,92, `CALIDAD_JPG` en `js/app.js`; el botón no menciona el formato a propósito), y, si el navegador sabe compartir archivos, **Compartir**. La imagen no se envía a ningún sitio: se queda en el dispositivo de quien la descarga.

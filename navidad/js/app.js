@@ -15,7 +15,7 @@
  *   6. Acciones sobre los adornos, selección y controles
  *   7. Drag & drop con Pointer Events (ratón, lápiz y táctil)
  *   8. Teclado
- *   9. Descarga del árbol (JPG y PNG) y modal final
+ *   9. Descarga del árbol (JPG) y modal final
  *  10. Música de fondo
  *  11. Arranque
  * ===================================================================== */
@@ -91,7 +91,7 @@
   const MODO_MOVIL = matchMedia('(orientation: portrait)');
 
   /**
-   * Ancho aproximado del PNG exportado (el alto sale de la relación del lienzo).
+   * Ancho aproximado de la imagen exportada (el alto sale de la relación del lienzo).
    * Se ajusta a un múltiplo ENTERO de los píxeles del vídeo que se ven tras el
    * lienzo, para que el fondo pixel art no se deforme (p. ej. 960 px de vídeo ×2 = 1920).
    */
@@ -147,7 +147,6 @@
   const btnCerrarModal = $('#btn-cerrar-modal');
   const vistaPrevia = $('#vista-previa');
   const enlaceDescarga = $('#btn-descargar');
-  const enlaceDescargaJpg = $('#btn-descargar-jpg');
   const btnCompartir = $('#btn-compartir');
   const bienvenida = $('#bienvenida');
 
@@ -1273,11 +1272,10 @@
   }
 
 
-  /* ---------- 9. Descarga del árbol (JPG y PNG) y modal final -------- */
+  /* ---------- 9. Descarga del árbol (JPG) y modal final -------------- */
 
-  /** URLs temporales de las imágenes generadas (se liberan al generar otras). */
-  let urlVistaPrevia = '';
-  let urlJpg = '';
+  /** URL temporal de la imagen generada (se libera al generar otra). */
+  let urlImagen = '';
 
   /**
    * Compone la imagen final en un canvas: fotograma actual del vídeo + árbol + adornos.
@@ -1348,7 +1346,7 @@
     return lienzo;
   }
 
-  /** Convierte el canvas en un archivo (PNG o JPG). */
+  /** Convierte el canvas en un archivo de imagen (aquí, siempre JPG). */
   function aArchivo(lienzo, tipo, calidad) {
     return new Promise((resolver, rechazar) => {
       lienzo.toBlob((blob) => (blob ? resolver(blob) : rechazar(new Error('toBlob devolvió null'))), tipo, calidad);
@@ -1530,17 +1528,13 @@
     btnTerminar.textContent = 'Generando…';
     try {
       const lienzo = await componerImagen();
-      const [png, jpg] = await Promise.all([aArchivo(lienzo, 'image/png'), aArchivo(lienzo, 'image/jpeg', CALIDAD_JPG)]);
-      if (urlVistaPrevia) URL.revokeObjectURL(urlVistaPrevia);
-      if (urlJpg) URL.revokeObjectURL(urlJpg);
-      urlVistaPrevia = URL.createObjectURL(png);
-      urlJpg = URL.createObjectURL(jpg);
+      const jpg = await aArchivo(lienzo, 'image/jpeg', CALIDAD_JPG);
+      if (urlImagen) URL.revokeObjectURL(urlImagen);
+      urlImagen = URL.createObjectURL(jpg);
       const nombre = `arbol-bonitu-navidad-${new Date().toISOString().slice(0, 10)}`;
-      vistaPrevia.src = urlVistaPrevia;
-      enlaceDescarga.href = urlVistaPrevia;
-      enlaceDescarga.download = `${nombre}.png`;
-      enlaceDescargaJpg.href = urlJpg;
-      enlaceDescargaJpg.download = `${nombre}.jpg`;
+      vistaPrevia.src = urlImagen;
+      enlaceDescarga.href = urlImagen;
+      enlaceDescarga.download = `${nombre}.jpg`;
       // «Compartir» solo aparece si el navegador sabe compartir archivos (móviles, sobre todo)
       archivoCompartir = new File([jpg], `${nombre}.jpg`, { type: 'image/jpeg' });
       btnCompartir.hidden = !puedeCompartir(archivoCompartir);
@@ -1576,7 +1570,7 @@
       if (err?.name === 'AbortError') return; // el usuario cerró la hoja de compartir
       console.warn('No se pudo compartir la imagen:', err);
       btnCompartir.hidden = true;
-      enlaceDescargaJpg.focus();
+      enlaceDescarga.focus();
     }
   }
 
