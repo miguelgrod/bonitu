@@ -6,3 +6,12 @@ recetario/ingredientes/
 
 # Billions: paquete de un solo archivo para publicar como Artifact, no para el site
 billions/build/
+
+# Navidad Izertis: material de trabajo y originales, no se publican
+navidad/Adornos/
+navidad/navidad-adornos-svg/
+navidad/navidad-adornos-svg.zip
+navidad/video/
+navidad/audio/
+# Generado por tools/build-catalog.js; solo se usa abriendo con file://
+navidad/js/recursos-locales.js

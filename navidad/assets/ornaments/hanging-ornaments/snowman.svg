@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 30" width="176" height="240" shape-rendering="crispEdges">
+<title>snowman</title>
+<path fill="#fdfefd" d="M7 10h7v1h-7zM6 11h2v1h-2zM9 11h3v1h-3zM13 11h2v1h-2zM6 12h3v1h-3zM11 12h4v2h-4zM6 13h1v1h-1zM13 14h1v1h-1zM6 14h2v1h-2zM9 14h3v1h-3zM7 15h2v1h-2zM12 15h2v1h-2zM8 16h4v1h-4zM5 19h3v1h-3zM4 20h8v1h-8zM4 21h5v1h-5zM10 21h2v1h-2zM16 20h1v4h-1zM4 22h8v2h-8zM13 23h1v1h-1zM4 24h5v1h-5zM10 24h6v1h-6zM5 25h10v1h-10zM6 26h8v1h-8zM8 27h4v1h-4z"/>
+<path fill="#1d1f2c" d="M7 3h8v1h-8zM7 4h1v1h-1zM10 4h5v3h-5zM7 5h2v2h-2zM14 7h1v1h-1zM7 7h1v1h-1zM10 8h7v1h-7zM5 8h2v1h-2zM5 9h12v1h-12zM8 11h1v1h-1zM12 11h1v1h-1zM8 14h1v1h-1zM12 14h1v1h-1zM9 15h3v1h-3zM9 21h1v1h-1zM9 24h1v1h-1z"/>
+<path fill="#454c60" d="M10 0h2v1h-2zM9 1h1v2h-1zM12 1h1v2h-1zM8 4h2v1h-2zM9 5h1v2h-1zM7 8h1v1h-1zM15 10h1v1h-1zM6 10h1v1h-1zM5 11h1v4h-1zM16 11h1v4h-1zM6 15h1v1h-1zM3 20h1v5h-1zM18 20h1v5h-1zM4 25h1v2h-1zM17 25h1v2h-1zM5 27h1v1h-1zM16 27h1v1h-1zM6 28h2v1h-2zM14 28h2v1h-2zM8 29h6v1h-6z"/>
+<path fill="#bbc9d4" d="M14 10h1v1h-1zM15 11h1v3h-1zM14 14h2v1h-2zM14 15h1v1h-1zM12 16h2v1h-2zM16 18h1v1h-1zM15 19h1v1h-1zM17 20h1v4h-1zM15 23h1v1h-1zM16 24h2v1h-2zM15 25h2v1h-2zM5 26h1v1h-1zM14 26h3v1h-3zM12 27h4v1h-4zM6 27h2v1h-2zM8 28h6v1h-6z"/>
+<path fill="#791424" d="M16 16h1v1h-1zM14 16h1v1h-1zM7 16h1v1h-1zM5 16h1v2h-1zM8 17h6v1h-6zM15 18h1v1h-1zM6 18h2v1h-2zM8 19h5v1h-5zM15 20h1v3h-1zM12 20h1v4h-1zM14 23h1v1h-1z"/>
+<path fill="#563020" d="M0 15h1v1h-1zM19 15h1v1h-1zM2 15h1v1h-1zM21 15h1v1h-1zM19 16h2v1h-2zM1 16h2v1h-2zM18 17h4v1h-4zM0 17h3v1h-3zM17 18h2v1h-2zM3 18h1v1h-1zM16 19h2v1h-2z"/>
+<path fill="#dc2b2c" d="M8 7h4v1h-4zM6 17h2v1h-2zM14 17h1v1h-1zM8 18h6v1h-6zM13 19h1v1h-1zM13 20h2v2h-2zM14 22h1v1h-1z"/>
+<path fill="#a61e29" d="M12 7h2v1h-2zM6 16h1v1h-1zM15 16h1v2h-1zM14 18h1v2h-1zM13 22h1v1h-1z"/>
+<path fill="#f66d15" d="M9 12h2v1h-2zM7 13h4v1h-4z"/>
+<path fill="#555d6d" d="M8 8h2v1h-2zM5 18h1v1h-1z"/>
+<path fill="#681624" d="M15 15h1v1h-1zM16 17h1v1h-1z"/>
+<path fill="#523e38" d="M4 18h1v2h-1z"/>
+</svg>

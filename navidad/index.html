@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Navidad Izertis</title>
+  <meta name="description" content="Decora tu árbol de Navidad pixel art arrastrando adornos y participa en el concurso.">
+  <meta name="theme-color" content="#24224A">
+  <!-- Icono: un pequeño abeto pixelado dibujado en SVG -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%233bb273' d='M3 0h2v2h1v2h1v2H1V4h1V2h1z'/%3E%3Cpath fill='%23ffcc4d' d='M3 0h2v1H3z'/%3E%3Cpath fill='%238a5a3c' d='M3 6h2v2H3z'/%3E%3C/svg%3E">
+
+  <!-- Única dependencia externa: la fuente pixelada "Press Start 2P" -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+
+  <link rel="stylesheet" href="css/styles.css">
+  <!-- Scripts clásicos (no módulos) para que también funcione abriendo el archivo con doble clic.
+       "defer" los ejecuta en orden cuando el HTML ya está cargado. -->
+  <script src="js/ornaments.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <a class="salto" href="#biblioteca">Saltar a la biblioteca de adornos</a>
+
+  <!-- Fondo animado: vídeo en bucle que cubre toda la pantalla -->
+  <video class="fondo" id="fondo" src="assets/background.mp4"
+         autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
+
+  <!-- Música de fondo en bucle (JS la arranca; se silencia con el botón del panel o la tecla M) -->
+  <audio id="musica" src="assets/bgmusic.mp3" loop preload="auto"></audio>
+
+  <div class="app">
+    <!-- Logo de Izertis, fijo arriba a la izquierda (deja pasar los clics: se puede soltar adornos debajo) -->
+    <img class="logo" src="assets/izertis-logo-pixel-fine.svg" alt="Izertis" width="96" height="96" draggable="false">
+
+    <!-- LIENZO: árbol + adornos colocados (relación de aspecto fija 4:3) -->
+    <main class="escena" id="escena" tabindex="-1" aria-label="Lienzo con el árbol de Navidad">
+      <img class="arbol" id="arbol" src="assets/tree.svg" alt="Abeto de Navidad pixel art" draggable="false">
+
+      <div class="capa-adornos" id="capa-adornos" role="group" aria-label="Adornos colocados en el árbol">
+        <!-- Controles del adorno seleccionado. JS los mueve justo detrás del adorno
+             seleccionado para que el orden de tabulación sea natural. -->
+        <div class="controles ventana ventana--fina" id="controles" role="toolbar"
+             aria-label="Opciones del adorno seleccionado" hidden>
+          <div class="controles__grupo" role="group" aria-label="Tamaño">
+            <button type="button" class="control" data-accion="tam" data-tam="0" aria-pressed="false" title="Tamaño pequeño" aria-label="Tamaño pequeño">P</button>
+            <button type="button" class="control" data-accion="tam" data-tam="1" aria-pressed="false" title="Tamaño mediano" aria-label="Tamaño mediano">M</button>
+            <button type="button" class="control" data-accion="tam" data-tam="2" aria-pressed="false" title="Tamaño grande" aria-label="Tamaño grande">G</button>
+          </div>
+          <span class="controles__separador" aria-hidden="true"></span>
+          <button type="button" class="control" data-accion="girar-izq" data-icono="girar-izq" title="Girar a la izquierda (Mayús+R)" aria-label="Girar a la izquierda"></button>
+          <button type="button" class="control" data-accion="girar-der" data-icono="girar-der" title="Girar a la derecha (R)" aria-label="Girar a la derecha"></button>
+          <button type="button" class="control" data-accion="frente" data-icono="frente" title="Traer al frente (F)" aria-label="Traer al frente"></button>
+          <button type="button" class="control control--peligro" data-accion="eliminar" data-icono="eliminar" title="Eliminar (Supr)" aria-label="Eliminar adorno"></button>
+        </div>
+      </div>
+    </main>
+
+    <!-- PANEL: biblioteca de adornos. En escritorio es una columna a la derecha;
+         en móvil (vertical) es una bandeja fija abajo que se despliega hacia arriba. -->
+    <aside class="panel ventana" id="panel" aria-labelledby="titulo-app">
+      <!-- Solo en móvil: barrita para agarrar la bandeja y botón «Adornos»
+           (tócalos o deslízalos para ver la bandeja entera o recogerla) -->
+      <div class="asa-hoja" aria-hidden="true"></div>
+      <button type="button" class="tirador" id="btn-hoja" aria-expanded="false" aria-controls="biblioteca"
+              title="Ver todos los adornos">
+        <span class="tirador__icono" data-icono="arriba"></span><span>Adornos</span>
+      </button>
+
+      <header class="panel__cabecera">
+        <h1 class="titulo" id="titulo-app">Navidad <span>Izertis</span></h1>
+        <button type="button" class="control boton-musica" id="btn-musica"
+                aria-label="Música de fondo" aria-pressed="true" title="Silenciar la música (M)"></button>
+
+        <!-- En móvil se ven solo los iconos (el texto queda para los lectores de pantalla) -->
+        <div class="panel__acciones">
+          <button type="button" class="boton boton--con-icono" id="btn-deshacer" aria-disabled="true" title="Deshacer (Ctrl+Z)">
+            <span class="boton__icono" data-icono="deshacer"></span><span class="boton__texto">Deshacer</span>
+          </button>
+          <button type="button" class="boton boton--peligro boton--con-icono" id="btn-vaciar" aria-disabled="true" title="Vaciar árbol">
+            <span class="boton__icono" data-icono="vaciar"></span><span class="boton__texto">Vaciar árbol</span>
+          </button>
+        </div>
+
+        <div class="campo-filtro">
+          <label for="filtro">Categoría</label>
+          <select class="selector" id="filtro"></select>
+        </div>
+      </header>
+
+      <p class="vh" id="ayuda-biblioteca">Arrastra un adorno hasta el árbol, o actívalo con Intro para añadirlo.</p>
+      <div class="biblioteca" id="biblioteca" tabindex="-1" aria-describedby="ayuda-biblioteca"></div>
+
+      <footer class="panel__pie">
+        <button type="button" class="boton boton--principal" id="btn-terminar">Terminar árbol</button>
+      </footer>
+
+      <!-- Aviso que aparece al arrastrar un adorno colocado sobre el panel -->
+      <div class="papelera" aria-hidden="true">Suelta aquí para quitar el adorno</div>
+    </aside>
+  </div>
+
+  <!-- Imagen fantasma que sigue al puntero durante el arrastre -->
+  <img class="fantasma" id="fantasma" alt="" aria-hidden="true" hidden>
+
+  <!-- Avisos breves (también los leen los lectores de pantalla) -->
+  <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+
+  <p class="vh" id="ayuda-adorno">
+    Flechas: mover (con Mayús, más rápido). Más y menos: tamaño (en las guirnaldas, en pasos finos).
+    R: girar (con Mayús, al otro lado).
+    F: traer al frente. Supr: eliminar. Escape: deseleccionar.
+  </p>
+
+  <!-- BIENVENIDA: instrucciones al cargar. Al pulsar «¡A decorar!» empieza la música
+       (los navegadores solo dejan sonar audio tras una interacción del usuario). -->
+  <dialog class="modal modal--bienvenida ventana" id="bienvenida"
+          aria-labelledby="titulo-bienvenida" aria-describedby="pasos-bienvenida">
+    <h2 class="modal__titulo" id="titulo-bienvenida">¡Decora tu árbol!</h2>
+    <ol class="pasos" id="pasos-bienvenida">
+      <li><span class="pasos__num" aria-hidden="true">1</span><span>
+        <span class="solo-escritorio">Arrastra adornos del panel hasta el árbol.</span>
+        <span class="solo-movil">Arrastra adornos desde la bandeja de abajo hasta el árbol, o tócalos.</span>
+      </span></li>
+      <li><span class="pasos__num" aria-hidden="true">2</span><span>Pulsa un adorno para moverlo, cambiar su tamaño, girarlo o quitarlo.</span></li>
+      <li><span class="pasos__num" aria-hidden="true">3</span><span>Cuando acabes, pulsa «Terminar árbol» y descarga tu imagen.</span></li>
+    </ol>
+    <p class="bienvenida__nota">
+      <span class="solo-escritorio">La música se silencia con el altavoz del panel.</span>
+      <span class="solo-movil">Sube la bandeja («Adornos») para verlos todos. La música se silencia con el altavoz.</span>
+    </p>
+    <form method="dialog">
+      <button class="boton boton--principal" id="btn-empezar" autofocus>¡A decorar!</button>
+    </form>
+  </dialog>
+
+  <!-- MODAL: resultado final, descargas y cómo participar en el concurso -->
+  <dialog class="modal ventana" id="modal" aria-labelledby="titulo-modal">
+    <button type="button" class="modal__cerrar control" id="btn-cerrar-modal" aria-label="Cerrar" title="Cerrar" data-icono="eliminar"></button>
+    <h2 class="modal__titulo" id="titulo-modal">¡Tu árbol está listo!</h2>
+
+    <div class="modal__cuerpo">
+      <img class="vista-previa" id="vista-previa" alt="Vista previa de tu árbol de Navidad decorado">
+
+      <!-- Cómo participar: el árbol se envía por email a mano -->
+      <div class="participar">
+        <p class="participar__texto">
+          Descarga tu árbol y envíalo a
+          <a href="mailto:mlenard@izertis.com?subject=Concurso%20de%20Navidad%20Izertis">mlenard@izertis.com</a>
+          para participar en el concurso.
+        </p>
+        <div class="descargas">
+          <a class="boton boton--principal" id="btn-descargar-jpg" href="#" download="arbol-navidad-izertis.jpg">Descargar JPG</a>
+          <a class="boton" id="btn-descargar" href="#" download="arbol-navidad-izertis.png">Descargar PNG</a>
+          <!-- Solo si el navegador puede compartir archivos (sobre todo en móvil: Mail, etc.) -->
+          <button type="button" class="boton" id="btn-compartir" hidden>Compartir</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <noscript>
+    <p class="sin-js">Esta aplicación necesita JavaScript para funcionar.</p>
+  </noscript>
+</body>
+</html>

@@ -1,0 +1,1193 @@
+/* =====================================================================
+   Navidad Izertis — estilos
+   ---------------------------------------------------------------------
+   Estética pixel art retro 16-bit. Las medidas "de píxel" de la interfaz
+   son múltiplos de 3 px (o de 2 px en los marcos finos) para respetar la
+   rejilla y que los bordes se vean nítidos.
+
+   Índice:
+     1. Variables y base
+     2. Fondo (vídeo) y estructura general
+     3. Lienzo: árbol, adornos y controles
+     4. Ventanas pixeladas y botones
+     5. Panel: biblioteca de adornos
+     6. Arrastre: fantasma y zonas de destino
+     7. Modal de exportación
+     8. Utilidades y accesibilidad
+     9. Adaptaciones (móvil, pantallas bajas, movimiento reducido)
+   ===================================================================== */
+
+
+/* ---------- 1. Variables y base ------------------------------------- */
+
+:root {
+  /* Paleta */
+  --azul: #24224A;                        /* azul marino de las ventanas */
+  --azul-panel: rgba(36, 34, 74, 0.86);   /* el mismo, semitransparente */
+  --azul-oscuro: #0E0C26;
+  --azul-boton: #3D3A7A;
+  --lavanda: #6A66C4;
+  --tinta: #F4F1FF;                       /* texto principal */
+  --tinta-suave: #C9C5F2;
+  --oro: #FFCC4D;
+  --rojo: #B8323D;
+  --foco: #FFE066;                        /* anillo de foco muy visible */
+
+  --fuente: "Press Start 2P", ui-monospace, "Courier New", monospace;
+
+  /* Ancho del panel derecho: ~25 % en 16:9, con mínimo y máximo razonables */
+  --ancho-panel: clamp(17rem, 25vw, 32rem);
+
+  /* Lado del logo de la esquina superior izquierda */
+  --ancho-logo: clamp(48px, 9vmin, 112px);
+
+  /* Marcos pixelados (SVG de 7×7 "píxeles" escalado a 3 px o 2 px por píxel).
+     Contorno oscuro con esquinas recortadas + borde claro + filete lavanda. */
+  --marco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='21' height='21' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath fill='%230E0C26' d='M1 0h5v1h1v5h-1v1H1v-1H0V1h1z'/%3E%3Cpath fill='%23F4F1FF' d='M1 1h5v5H1z'/%3E%3Cpath fill='%236A66C4' d='M2 2h3v3H2z'/%3E%3C/svg%3E");
+  --marco-fino: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath fill='%230E0C26' d='M1 0h5v1h1v5h-1v1H1v-1H0V1h1z'/%3E%3Cpath fill='%23F4F1FF' d='M1 1h5v5H1z'/%3E%3Cpath fill='%236A66C4' d='M2 2h3v3H2z'/%3E%3C/svg%3E");
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  color: var(--tinta);
+  font-family: var(--fuente);
+  font-size: 10px;
+  line-height: 1.6;
+  /* Fondo de reserva por si el vídeo no carga: cielo nocturno, estrellas y nieve */
+  background:
+    linear-gradient(to bottom, transparent 88%, #C9D2F2 88%, #E6EBFF 100%),
+    radial-gradient(2px 2px at 30px 40px, #FFF 50%, transparent 51%) 0 0 / 140px 110px,
+    radial-gradient(2px 2px at 90px 80px, #FFE9A8 50%, transparent 51%) 0 0 / 190px 150px,
+    linear-gradient(to bottom, var(--azul-oscuro) 0%, var(--azul) 55%, #3B2E6E 100%);
+  -webkit-font-smoothing: none;   /* la fuente pixelada se ve más nítida sin suavizado */
+  -webkit-tap-highlight-color: transparent;
+}
+
+img {
+  image-rendering: pixelated;      /* todas las imágenes, sin suavizado */
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+/* El atributo hidden debe ganar siempre a cualquier "display" */
+[hidden] {
+  display: none !important;
+}
+
+
+/* ---------- 2. Fondo (vídeo) y estructura general ------------------- */
+
+.fondo {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.sin-video .fondo {
+  display: none;
+}
+
+/* Contenedor a pantalla completa: lienzo a la izquierda, panel a la derecha */
+.app {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;          /* el lienzo se apoya en la parte inferior ("el suelo") */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+
+/* Logo de Izertis: fijo en la esquina superior izquierda, siempre visible
+   por encima del lienzo. No captura el puntero, así que no estorba al decorar. */
+.logo {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 0px));     /* respeta el notch de los móviles */
+  left: max(12px, env(safe-area-inset-left, 0px));
+  z-index: 2;
+  width: var(--ancho-logo);
+  height: auto;
+  border: 3px solid var(--azul-oscuro);
+  box-shadow: 3px 3px 0 var(--azul-oscuro);
+  pointer-events: none;
+}
+
+
+/* ---------- 3. Lienzo: árbol, adornos y controles ----------- */
+
+/* El lienzo mantiene SIEMPRE una relación 4:3 (los 3/4 izquierdos de una
+   pantalla 16:9). Así las posiciones en % de los adornos coinciden con el
+   árbol en cualquier tamaño de ventana. */
+.escena {
+  position: relative;
+  flex: 0 0 auto;
+  width: min(calc(100vh * 4 / 3), calc(100vw - var(--ancho-panel)));
+  width: min(calc(100dvh * 4 / 3), calc(100vw - var(--ancho-panel)));
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  touch-action: none;             /* el lienzo no hace scroll ni zoom: todo es arrastre */
+  outline: none;
+}
+
+/* El árbol, centrado en el lienzo y apoyado en el suelo. Estos valores por
+   defecto ya lo dejan bien colocado; JS los afina con las variables midiendo
+   la parte visible de la imagen (sin márgenes transparentes). */
+.arbol {
+  position: absolute;
+  left: var(--arbol-izq, 50%);
+  bottom: var(--arbol-abajo, 1.5%);
+  height: var(--arbol-alto, 90%);
+  width: auto;
+  max-width: none;
+  translate: var(--arbol-ajuste, -50%) 0;
+  pointer-events: none;           /* pulsar el árbol = pulsar el lienzo (deselecciona) */
+}
+
+.capa-adornos {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* Adorno colocado: posición (centro) y tamaño en % del lienzo, fijados por JS */
+.adorno {
+  position: absolute;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  transform: translate(-50%, -50%) rotate(var(--rot, 0deg));
+  -webkit-touch-callout: none;
+}
+
+.adorno img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+@media (hover: hover) {
+  .adorno:hover {
+    filter: brightness(1.12);
+  }
+}
+
+.adorno.seleccionado {
+  outline: 2px dashed var(--oro);
+  outline-offset: 3px;
+}
+
+.adorno:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 4px;
+}
+
+.adorno.arrastrando {
+  opacity: 0.3;
+}
+
+/* Asas de las guirnaldas: cuadrados pixelados en los extremos para escalarlas.
+   Solo se ven con la guirnalda seleccionada y giran con ella. */
+.asa {
+  position: absolute;
+  top: 50%;
+  display: none;
+  width: 14px;
+  height: 14px;
+  background: var(--oro);
+  border: 3px solid var(--azul-oscuro);
+  translate: -50% -50%;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.asa--izq {
+  left: 0;
+}
+
+.asa--der {
+  left: 100%;
+}
+
+/* Zona de pulsación más grande que el cuadrado visible */
+.asa::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+.asa:hover {
+  background: var(--tinta);
+}
+
+.adorno--guirnalda.seleccionado .asa {
+  display: block;
+}
+
+body.redimensionando,
+body.redimensionando * {
+  cursor: ew-resize !important;
+}
+
+/* Si la imagen de un adorno no carga, se muestra un hueco visible y seleccionable */
+.adorno--roto {
+  background: rgba(14, 12, 38, 0.45);
+  outline: 2px dashed rgba(244, 241, 255, 0.7);
+}
+
+.adorno--roto img {
+  visibility: hidden;
+}
+
+/* Barra de controles del adorno seleccionado */
+.controles {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 99999;                 /* siempre por encima de los adornos */
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+}
+
+.controles__grupo {
+  display: flex;
+  gap: 4px;
+}
+
+.controles__separador {
+  align-self: stretch;
+  width: 2px;
+  margin: 2px;
+  background: rgba(244, 241, 255, 0.35);
+}
+
+.control {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 10px;
+  color: var(--tinta);
+  background: var(--azul-boton);
+  border: 0;
+  box-shadow:
+    inset -2px -2px 0 rgba(0, 0, 0, 0.4),
+    inset 2px 2px 0 rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+}
+
+.control svg {
+  width: 16px;
+  height: 16px;
+}
+
+.control:hover {
+  filter: brightness(1.2);
+}
+
+.control:active {
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.4);
+}
+
+.control[aria-pressed="true"] {
+  color: var(--azul);
+  background: var(--oro);
+}
+
+.control--peligro {
+  background: var(--rojo);
+}
+
+
+/* ---------- 4. Ventanas pixeladas y botones ------------------------- */
+
+/* "Ventana de videojuego": fondo azul marino semitransparente + marco pixelado */
+.ventana {
+  background-color: var(--azul-panel);
+  background-clip: padding-box;
+  border: 9px solid transparent;
+  border-image: var(--marco) 9 stretch;
+}
+
+.ventana--fina {
+  border-width: 6px;
+  border-image: var(--marco-fino) 6 stretch;
+}
+
+.boton {
+  display: inline-block;
+  padding: 9px 10px;
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: center;
+  text-decoration: none;
+  text-transform: uppercase;
+  color: var(--tinta);
+  background: var(--azul-boton);
+  border: 3px solid var(--azul-oscuro);
+  box-shadow:
+    inset -3px -3px 0 rgba(0, 0, 0, 0.35),
+    inset 3px 3px 0 rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+}
+
+.boton:hover {
+  filter: brightness(1.15);
+}
+
+.boton:active {
+  box-shadow: inset 3px 3px 0 rgba(0, 0, 0, 0.35);
+  transform: translateY(2px);
+}
+
+/* Se usa aria-disabled (no disabled) para que el botón no pierda el foco */
+.boton[aria-disabled="true"],
+.boton:disabled {
+  opacity: 0.45;
+  filter: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
+.boton--principal {
+  color: var(--azul);
+  background: var(--oro);
+}
+
+.boton--peligro {
+  background: var(--rojo);
+}
+
+/* Botones con icono + texto: en escritorio se ve el texto; en móvil, solo el icono */
+.boton__icono {
+  display: none;
+}
+
+.boton__icono svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+/* Foco visible y de alto contraste en todo lo interactivo */
+:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 3px;
+}
+
+
+/* ---------- 5. Panel: biblioteca de adornos ------------------------- */
+
+.panel {
+  position: relative;
+  flex: 0 0 var(--ancho-panel);
+  width: var(--ancho-panel);
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px 10px;
+}
+
+.panel__cabecera {
+  position: relative;
+  display: grid;
+  gap: 12px;
+}
+
+/* Asa y botón de la bandeja de adornos: solo existen en el diseño móvil (ver sección 9) */
+.asa-hoja,
+.tirador {
+  display: none;
+}
+
+/* Botón de música, en la esquina superior derecha del panel */
+.boton-musica {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.boton-musica[aria-pressed="false"] {
+  color: var(--tinta-suave);
+}
+
+.titulo {
+  margin: 0;
+  font-size: 16px;
+  font-weight: normal;
+  line-height: 1.5;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--oro);
+  text-shadow: 3px 3px 0 var(--azul-oscuro);
+}
+
+.titulo span {
+  display: block;
+  color: var(--tinta);
+}
+
+.panel__acciones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.campo-filtro {
+  display: grid;
+  gap: 6px;
+}
+
+.campo-filtro label {
+  color: var(--tinta-suave);
+}
+
+.selector {
+  width: 100%;
+  padding: 8px 34px 8px 10px;
+  font-size: 10px;
+  color: var(--tinta);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='9' viewBox='0 0 5 3' shape-rendering='crispEdges'%3E%3Cpath fill='%23FFCC4D' d='M0 0h5v1H4v1H3v1H2V2H1V1H0z'/%3E%3C/svg%3E")
+      no-repeat right 10px center,
+    var(--azul-oscuro);
+  border: 3px solid var(--tinta);
+  border-radius: 0;
+  appearance: none;
+  cursor: pointer;
+}
+
+.selector option {
+  font-family: system-ui, sans-serif;
+  color: #000;
+  background: #FFF;
+}
+
+.biblioteca {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 6px 12px;          /* margen para que el anillo de foco no se recorte */
+  outline: none;
+  scrollbar-color: var(--tinta) var(--azul-oscuro);
+}
+
+.biblioteca__vacia {
+  margin: 0;
+  color: var(--tinta-suave);
+  line-height: 1.8;
+}
+
+/* Aviso cuando no se encuentran las imágenes de los adornos */
+.biblioteca__aviso {
+  margin: 0 0 14px;
+  padding: 10px;
+  line-height: 1.8;
+  color: var(--tinta);
+  background: rgba(184, 50, 61, 0.45);
+  border: 3px dashed var(--oro);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.grupo + .grupo {
+  margin-top: 18px;
+}
+
+.grupo__titulo {
+  margin: 0 0 10px;
+  padding-bottom: 6px;
+  font-size: 10px;
+  font-weight: normal;
+  text-transform: uppercase;
+  color: var(--oro);
+  border-bottom: 3px dotted rgba(255, 204, 77, 0.5);
+}
+
+.cuadricula {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.miniatura {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 6px;
+  background: rgba(14, 12, 38, 0.55);
+  border: 3px solid #4B4790;
+  cursor: grab;
+  touch-action: pan-y;            /* en táctil, el desplazamiento vertical hace scroll */
+  -webkit-touch-callout: none;
+}
+
+/* La imagen va posicionada en absoluto para que su tamaño natural (p. ej. un
+   adorno alto como el carámbano) no estire la casilla: todas quedan cuadradas. */
+.miniatura img {
+  position: absolute;
+  inset: 6px;
+  display: block;
+  width: calc(100% - 12px);
+  height: calc(100% - 12px);
+  object-fit: contain;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+/* Solo con ratón: en táctil el :hover se queda "pegado" tras tocar la miniatura */
+@media (hover: hover) {
+  .miniatura:hover {
+    background: rgba(106, 102, 196, 0.35);
+    border-color: var(--oro);
+  }
+}
+
+/* En táctil: el adorno está "listo" para arrastrar tras una pulsación larga */
+.miniatura--lista {
+  border-color: var(--oro);
+  background: rgba(255, 204, 77, 0.25);
+}
+
+/* Imagen que no carga: se muestra una interrogación pixelada */
+.miniatura--rota img {
+  display: none;                  /* sin imagen, la casilla conserva su forma cuadrada */
+}
+
+.miniatura--rota::after {
+  content: "?";
+  position: absolute;
+  font-size: 16px;
+  color: var(--tinta-suave);
+}
+
+.panel__pie {
+  display: grid;
+}
+
+.panel__pie .boton {
+  padding: 12px;
+  font-size: 12px;
+}
+
+/* Aviso de "papelera" al arrastrar un adorno colocado sobre el panel */
+.papelera {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: none;
+  place-items: center;
+  padding: 24px;
+  font-size: 12px;
+  line-height: 1.8;
+  text-align: center;
+  color: #FFF;
+  text-shadow: 3px 3px 0 var(--azul-oscuro);
+  background: rgba(184, 50, 61, 0.7);
+  pointer-events: none;
+}
+
+.panel--papelera .papelera {
+  display: grid;
+}
+
+
+/* ---------- 6. Arrastre: fantasma y zonas de destino ---------------- */
+
+.fantasma {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 50;
+  opacity: 0.85;
+  pointer-events: none;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 0 rgba(14, 12, 38, 0.45));
+  will-change: transform;
+}
+
+body.arrastrando,
+body.arrastrando * {
+  cursor: grabbing !important;
+}
+
+/* Marco discontinuo cuando el fantasma está sobre el lienzo */
+.escena--destino::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  z-index: 3;
+  border: 3px dashed rgba(255, 224, 102, 0.75);
+  pointer-events: none;
+}
+
+
+/* ---------- 7. Modal de exportación --------------------------------- */
+
+.modal {
+  width: min(56rem, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 18px;
+  overflow: auto;
+  color: var(--tinta);
+  background-color: rgba(36, 34, 74, 0.97);
+}
+
+.modal::backdrop {
+  background: rgba(14, 12, 38, 0.78);
+}
+
+.modal__cerrar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.modal__titulo {
+  margin: 0 44px 16px 0;
+  font-size: 14px;
+  font-weight: normal;
+  line-height: 1.5;
+  color: var(--oro);
+  text-shadow: 3px 3px 0 var(--azul-oscuro);
+}
+
+.modal__cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 18px;
+  align-items: center;
+}
+
+/* Cómo participar: instrucción + botones de descarga */
+.participar {
+  display: grid;
+  gap: 18px;
+}
+
+.participar__texto {
+  margin: 0;
+  font-size: 12px;
+  line-height: 2;
+}
+
+.participar__texto a {
+  color: var(--oro);
+  overflow-wrap: anywhere;
+}
+
+.participar__texto a:hover {
+  color: var(--tinta);
+}
+
+.descargas {
+  display: grid;
+  gap: 8px;
+}
+
+/* Pop-up de bienvenida */
+.modal--bienvenida {
+  width: min(34rem, calc(100vw - 24px));
+  text-align: center;
+}
+
+.modal--bienvenida .modal__titulo {
+  margin: 0 0 18px;
+  font-size: 16px;
+}
+
+.pasos {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.pasos li {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 12px;
+  align-items: center;
+  line-height: 1.8;
+}
+
+.pasos__num {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--azul);
+  background: var(--oro);
+  border: 3px solid var(--azul-oscuro);
+}
+
+.bienvenida__nota {
+  margin: 0 0 18px;
+  line-height: 1.8;
+  color: var(--tinta-suave);
+}
+
+.modal--bienvenida .boton {
+  padding: 12px 24px;
+  font-size: 12px;
+}
+
+.vista-previa {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 60vh;
+  object-fit: contain;
+  background: var(--azul-oscuro);
+  border: 3px solid var(--azul-oscuro);
+}
+
+
+
+/* ---------- 8. Utilidades y accesibilidad --------------------------- */
+
+/* Oculto visualmente pero disponible para lectores de pantalla */
+.vh {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Textos que cambian según el diseño (escritorio o móvil en vertical) */
+.solo-movil {
+  display: none;
+}
+
+/* Enlace para saltar a la biblioteca (visible solo con el foco) */
+.salto {
+  position: fixed;
+  left: 12px;
+  top: -100px;
+  z-index: 100;
+  padding: 10px 12px;
+  color: var(--azul);
+  background: var(--oro);
+  text-decoration: none;
+}
+
+.salto:focus {
+  top: 12px;
+}
+
+/* Avisos breves (toast) */
+.aviso {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 40;
+  max-width: min(28rem, calc(100vw - 32px));
+  padding: 10px 12px;
+  line-height: 1.8;
+  color: var(--azul);
+  background: var(--oro);
+  border: 3px solid var(--azul-oscuro);
+  box-shadow: 3px 3px 0 var(--azul-oscuro);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.2s steps(2), transform 0.2s steps(2);
+}
+
+.aviso--visible {
+  opacity: 1;
+  transform: none;
+}
+
+.sin-js {
+  position: fixed;
+  inset: auto 16px 16px;
+  z-index: 100;
+  padding: 12px;
+  background: var(--rojo);
+}
+
+
+/* ---------- 9. Adaptaciones ----------------------------------------- */
+
+/* ---- Móvil (y cualquier pantalla en vertical) ------------------------
+   El árbol ocupa la pantalla y los adornos están en una BANDEJA fija abajo:
+     - Recogida: una tira horizontal de adornos (desliza para verlos; arrastra
+       uno hacia arriba hasta el árbol, o tócalo) y los botones de acción,
+       al alcance del pulgar.
+     - Desplegada («Adornos» o deslizar el asa hacia arriba): la cuadrícula
+       completa por categorías. Se recoge sola al coger o tocar un adorno.
+   Filas de la bandeja: asa + categoría / adornos / acciones. */
+@media (orientation: portrait) {
+  :root {
+    /* Alto de la bandeja recogida: marco 6 + filas 12, 36, 72 y 40 + 3 huecos
+       de 6 + relleno 6 + marco 6 (+ la zona segura del iPhone) */
+    --alto-hoja: calc(196px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app {
+    flex-direction: column;
+    justify-content: flex-end;    /* el lienzo se apoya sobre la bandeja */
+    align-items: center;          /* si es más ancho que la pantalla, se recorta igual por cada lado */
+    padding-bottom: var(--alto-hoja);
+  }
+
+  /* El lienzo sigue siendo 4:3 (las posiciones en % y la imagen descargada no
+     cambian), pero se agranda hasta que el árbol, con un margen, llena el ancho
+     de la pantalla: los laterales vacíos quedan fuera de la vista.
+     --franja-arbol (fracción del ancho del lienzo que hay que ver) la calcula JS. */
+  .escena {
+    width: min(calc((100vh - var(--alto-hoja)) * 4 / 3), calc(100vw / var(--franja-arbol, 0.58)));
+    width: min(calc((100dvh - var(--alto-hoja)) * 4 / 3), calc(100vw / var(--franja-arbol, 0.58)));
+  }
+
+  /* El marco de "destino" se ajusta a la parte visible del lienzo */
+  .escena--destino::after {
+    left: max(9px, calc((100% - 100vw) / 2 + 9px));
+    right: max(9px, calc((100% - 100vw) / 2 + 9px));
+  }
+
+  .panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    width: auto;
+    max-width: 40rem;
+    height: var(--alto-hoja);
+    margin-inline: auto;
+    display: grid;
+    grid-template-columns: repeat(3, 40px) minmax(0, 1fr);
+    grid-template-rows: 12px 36px minmax(0, 1fr) 40px;
+    grid-template-areas:
+      "asa      asa     asa     asa"
+      "tirador  tirador tirador filtro"
+      "biblio   biblio  biblio  biblio"
+      "deshacer vaciar  musica  terminar";
+    gap: 6px;
+    padding: 0 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-width: 6px;
+    border-image: var(--marco-fino) 6 stretch;
+    transition: height 0.22s ease-out;
+  }
+
+  /* Desplegada tapa parte del árbol: fondo casi opaco para que no se trasluzca */
+  .panel--abierta {
+    height: min(72vh, calc(100vh - 96px));
+    height: min(72dvh, calc(100dvh - 96px));
+    background-color: rgba(36, 34, 74, 0.97);
+  }
+
+  /* Franja superior con la barrita para agarrar la bandeja (tocar o deslizar) */
+  .asa-hoja {
+    grid-area: asa;
+    display: block;
+    position: relative;
+    cursor: pointer;
+    touch-action: none;           /* deslizarla lo gestiona JS */
+  }
+
+  .asa-hoja::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    background: var(--tinta-suave);
+  }
+
+  /* Los hijos de cabecera, acciones y pie se colocan directamente en la rejilla */
+  .panel__cabecera,
+  .panel__acciones,
+  .panel__pie {
+    display: contents;
+  }
+
+  /* El título queda para los lectores de pantalla (el logo ya identifica la app) */
+  .titulo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .tirador {
+    grid-area: tirador;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 10px;
+    text-transform: uppercase;
+    color: var(--oro);
+    background: var(--azul-boton);
+    border: 3px solid var(--azul-oscuro);
+    box-shadow:
+      inset -3px -3px 0 rgba(0, 0, 0, 0.35),
+      inset 3px 3px 0 rgba(255, 255, 255, 0.22);
+    cursor: pointer;
+    touch-action: none;           /* deslizar el asa lo gestiona JS */
+  }
+
+  .tirador__icono svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+  }
+
+  .tirador[aria-expanded="true"] .tirador__icono {
+    rotate: 180deg;
+  }
+
+  .campo-filtro {
+    grid-area: filtro;
+    display: block;
+    min-width: 0;
+  }
+
+  .campo-filtro label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .selector {
+    height: 36px;
+    padding: 0 30px 0 8px;
+    background-position: right 8px center;
+  }
+
+  .biblioteca {
+    grid-area: biblio;
+    padding: 4px 4px 8px;
+  }
+
+  #btn-deshacer {
+    grid-area: deshacer;
+  }
+
+  #btn-vaciar {
+    grid-area: vaciar;
+  }
+
+  .boton-musica {
+    grid-area: musica;
+    position: static;
+    width: auto;
+    height: auto;
+  }
+
+  .panel__pie .boton {
+    grid-area: terminar;
+    padding: 0 8px;
+    font-size: 10px;
+  }
+
+  .boton--con-icono {
+    display: grid;
+    place-items: center;
+    padding: 0;
+  }
+
+  .boton__icono {
+    display: block;
+  }
+
+  .boton__texto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* Bandeja recogida: los adornos en una sola fila con scroll horizontal.
+     En táctil, deslizar en horizontal hace scroll; hacia arriba, arrastra el adorno. */
+  .panel:not(.panel--abierta) .biblioteca {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 4px;
+    scrollbar-width: thin;
+  }
+
+  .panel:not(.panel--abierta) .grupo {
+    display: flex;
+    flex: none;
+  }
+
+  /* Separador punteado entre categorías */
+  .panel:not(.panel--abierta) .grupo + .grupo {
+    margin-top: 0;
+    padding-left: 8px;
+    border-left: 3px dotted rgba(255, 204, 77, 0.5);
+  }
+
+  .panel:not(.panel--abierta) .grupo__titulo {
+    display: none;
+  }
+
+  .panel:not(.panel--abierta) .cuadricula {
+    display: flex;
+    gap: 8px;
+  }
+
+  .panel:not(.panel--abierta) .miniatura {
+    width: 60px;
+    touch-action: pan-x;
+  }
+
+  .panel:not(.panel--abierta) .biblioteca__aviso {
+    flex: none;
+    width: 90%;
+    margin: 0;
+    padding: 6px;
+    font-size: 8px;
+  }
+
+  /* El aviso, arriba, a la derecha del logo (abajo taparía la bandeja) */
+  .aviso {
+    top: max(12px, env(safe-area-inset-top, 0px));
+    bottom: auto;
+    left: calc(var(--ancho-logo) + 24px);
+    max-width: calc(100vw - var(--ancho-logo) - 36px);
+  }
+
+  .modal__cuerpo {
+    grid-template-columns: 1fr;
+  }
+
+  .solo-escritorio {
+    display: none;
+  }
+
+  .solo-movil {
+    display: inline;
+  }
+}
+
+/* Pantallas bajas (móvil en horizontal): cabecera más compacta */
+@media (max-height: 560px) and (orientation: landscape) {
+  .panel {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .panel__cabecera {
+    gap: 8px;
+  }
+
+  .titulo {
+    font-size: 10px;
+  }
+
+  .titulo span {
+    display: inline;
+  }
+
+  .campo-filtro label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .panel__pie .boton {
+    padding: 8px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 760px) {
+  .modal__cuerpo {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Objetivos táctiles más grandes con dedos */
+@media (pointer: coarse) {
+  .control {
+    width: 40px;
+    height: 40px;
+  }
+
+  .asa {
+    width: 20px;
+    height: 20px;
+  }
+
+  .asa::before {
+    inset: -14px;
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
