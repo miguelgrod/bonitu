@@ -63,7 +63,10 @@ tema se ponen en `#screen-game` desde `applyTheme()`. **Si un nivel nuevo añade
 una clase de tema, añádela a la lista de `classList.remove(...)` de
 `startLevel()` en `engine.js`** (línea 192: `mem-theme`, `dis-theme`,
 `ttt-theme`, `hang-theme`). Si no, el tema se arrastra al nivel siguiente y al
-saltar niveles con el debug panel (`069d975`).
+saltar niveles con el debug panel (`069d975`). Lo mismo pasa con cualquier
+elemento que un nivel inserte **fuera de `#q-card`** (escenarios, el subtítulo
+`mem-hint` de memoria): el nivel siguiente solo vacía `#q-card`, así que su id
+tiene que estar en la lista de elementos que `startLevel()` elimina.
 
 **Niveles que se salen del flujo estándar** de 10 preguntas con timer:
 `memory`, `disney`, `tictac` y `hangman`. Ponen `Engine.state.answered = true`
@@ -129,6 +132,7 @@ pantalla de mitad.
 2. Añadir `<script src>` en `index.html` antes del bloque de `Engine.init`.
 3. Añadirlo a `Engine.init([...])`, a `state.playlist` en `engine.js` y encadenar
    los `nextLevelId` (el anterior apunta al nuevo, el nuevo al siguiente).
-4. Si tiene clase de tema, añadirla al `classList.remove(...)` de `startLevel()`.
+4. Si tiene clase de tema o inserta elementos fuera de `#q-card`, añadirlos a la
+   limpieza de `startLevel()`.
 5. Actualizar el modal de instrucciones de la home (`#modal` en `index.html`) y este documento.
 6. Probar en local una partida completa y con `?debug=bonitu`.

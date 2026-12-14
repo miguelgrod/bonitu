@@ -190,7 +190,8 @@ const Engine = (() => {
 
     // Clean up any level-specific theme classes and scenery from previous level
     el('screen-game').classList.remove('mem-theme', 'dis-theme', 'ttt-theme', 'hang-theme');
-    ['dis-scenery', 'ttt-scenery', 'hang-scenery'].forEach(id => {
+    // mem-hint: memory.js lo inserta fuera de #q-card, así que el siguiente nivel no lo borra
+    ['dis-scenery', 'ttt-scenery', 'hang-scenery', 'mem-hint'].forEach(id => {
       const old = document.getElementById(id);
       if (old) old.remove();
     });

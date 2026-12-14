@@ -347,7 +347,7 @@ const MemoryLevel = (() => {
     const hint = document.createElement('p');
     hint.id        = 'mem-hint';
     hint.className = 'mem-hint';
-    hint.textContent = 'Encuentra las 3 parejas: vaca 🐄, pingüino 🐧 y unicornio 🦄';
+    hint.textContent = 'Encuentra las 3 parejas: vaca 🐄, arcoíris 🌈 y unicornio 🦄';
     qCard.insertAdjacentElement('beforebegin', hint);
     qCard.appendChild(grid);
 
