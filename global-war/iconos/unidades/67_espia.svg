@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>espia</title>
+<!-- Dibujado a mano para Global War (no viene de la hoja de nano banana): gabardina, sombrero y gafas oscuras -->
+<defs>
+  <linearGradient id="gabardina" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(150,132,96)"/><stop offset="1" stop-color="rgb(104,90,62)"/></linearGradient>
+  <linearGradient id="sombrero" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(70,68,62)"/><stop offset="1" stop-color="rgb(38,37,34)"/></linearGradient>
+</defs>
+<!-- gabardina con el cuello subido -->
+<path fill="url(#gabardina)" d="M40 236 C44 186 62 160 96 150 L128 170 L160 150 C194 160 212 186 216 236 Z"/>
+<path fill="rgb(84,72,50)" d="M96 150 L84 128 L112 140 L128 170 Z M160 150 L172 128 L144 140 L128 170 Z"/>
+<path fill="none" stroke="rgb(78,66,46)" stroke-width="4" stroke-linecap="round" d="M128 170 L128 236 M112 196 h-8 M112 214 h-8 M152 196 h-8"/>
+<!-- cara -->
+<path fill="rgb(214,178,140)" d="M98 92 C98 70 158 70 158 92 L156 124 C152 142 104 142 100 124 Z"/>
+<path fill="rgb(190,154,118)" d="M100 124 C104 142 152 142 156 124 L156 132 C150 148 106 148 100 132 Z"/>
+<!-- gafas oscuras -->
+<rect x="98" y="96" width="26" height="15" rx="6" fill="rgb(28,30,34)"/>
+<rect x="132" y="96" width="26" height="15" rx="6" fill="rgb(28,30,34)"/>
+<path d="M124 101 h8" stroke="rgb(28,30,34)" stroke-width="4"/>
+<path d="M103 99 l8 0" stroke="rgb(120,130,140)" stroke-width="2.5" stroke-linecap="round"/>
+<path d="M137 99 l8 0" stroke="rgb(120,130,140)" stroke-width="2.5" stroke-linecap="round"/>
+<!-- sombrero -->
+<ellipse cx="128" cy="80" rx="66" ry="13" fill="url(#sombrero)"/>
+<path fill="url(#sombrero)" d="M90 80 C88 52 98 34 128 34 C158 34 168 52 166 80 Z"/>
+<path fill="rgb(30,29,27)" d="M128 40 C120 44 116 50 116 56 L140 56 C140 50 136 44 128 40 Z"/>
+<path fill="rgb(22,22,22)" d="M90 66 L166 66 L166 78 L90 78 Z"/>
+</svg>

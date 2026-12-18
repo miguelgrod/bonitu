@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global War</title>
+<meta name="claude:search" content="Global War: globo terráqueo en 3D para un juego de estrategia de conquista mundial. Se gira arrastrando y se acerca hasta 20x sobre continentes o países, con vista política o de relieve y capas de carreteras, ríos, aeropuertos, puertos, aguas territoriales, zonas económicas y espacio aéreo. Al pulsar un país muestra población, economía y capacidad militar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#05080d;--ink:rgba(255,255,255,.96);--mute:rgba(235,235,245,.62);--acc:#0a84ff;--warn:#ff9f0a;
+--glass:rgba(255,255,255,.08);--glass2:rgba(255,255,255,.14);--edge:rgba(255,255,255,.22);
+--blur:saturate(180%) blur(28px);--r:22px;--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Inter,system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden;letter-spacing:-.01em}
+#gl{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab;background:radial-gradient(circle at 50% 50%,#0d1826,#02040a)}
+#gl.drag{cursor:grabbing}
+h1{font:700 21px/1 var(--font);margin:0;letter-spacing:-.02em}
+.bar{position:fixed;top:14px;left:14px;right:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;pointer-events:none}
+.bar>*{pointer-events:auto}
+/* Cristal líquido: translúcido, desenfoque fuerte, brillo especular en el borde superior */
+.box{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.22);
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border-radius:var(--r);padding:6px;
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 0 rgba(255,255,255,.06),inset 0 0 20px rgba(255,255,255,.04),0 10px 30px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.25)}
+.box>h1{padding:7px 12px}
+.seg{display:flex;gap:4px;align-items:center}
+button,select,input{font:590 14px var(--font);color:var(--ink);background:transparent;border:0;border-radius:999px;min-height:34px;padding:0 14px;cursor:pointer;transition:background .2s,box-shadow .2s,transform .15s}
+button:hover,select:hover{background:var(--glass)}
+button:active{transform:scale(.96)}
+select{-webkit-appearance:none;appearance:none;padding-right:30px;background:var(--glass) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='white' stroke-opacity='.7' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center}
+select option{background:#1c1c1e;color:#fff}
+input[type=search]{font-size:15px;cursor:text;width:200px;background:var(--glass);padding-left:34px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Ccircle cx='6' cy='6' r='4.6' stroke='white' stroke-opacity='.6' stroke-width='1.6' fill='none'/%3E%3Cpath d='M9.5 9.5l3.2 3.2' stroke='white' stroke-opacity='.6' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:13px center}
+input[type=search]::placeholder{color:var(--mute)}
+button[aria-pressed=true]{background:rgba(255,255,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 8px rgba(0,0,0,.25)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.layers{display:flex;flex-wrap:wrap;gap:2px 4px;font-size:14px;padding:6px 10px}
+.layers label{display:flex;gap:8px;align-items:center;min-height:34px;padding:0 6px;cursor:pointer;font-weight:510}
+/* Desplegable «Mapa»: las capas en una lista vertical, texto a la izquierda e interruptor a la derecha */
+.menu{position:relative}
+#mapaBtn,#milBtn{display:flex;align-items:center;gap:8px}
+.menu .flecha{transition:transform .25s}
+.menu button[aria-expanded=true]{background:rgba(255,255,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 8px rgba(0,0,0,.25)}
+.menu button[aria-expanded=true] .flecha{transform:rotate(180deg)}
+.desp{position:absolute;top:calc(100% + 8px);left:0;z-index:4;padding:8px 10px;border-radius:20px;
+  background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.62);animation:aparece .2s ease-out}
+.desp[hidden]{display:none}
+#capas{flex-direction:column;flex-wrap:nowrap;min-width:230px}
+/* Reloj de juego y calendario */
+#fechaBtn{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+#fechaTxt{min-width:178px;text-align:left}
+#pausa.ico{width:34px;padding:0;display:grid;place-items:center}
+#relojBox.pausado #fechaTxt{color:var(--warn)}
+#cal{width:282px;padding:12px 12px 12px}
+.cal-cab{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.cal-cab b{font:700 16px var(--font);text-transform:capitalize;letter-spacing:-.01em}
+.cal-cab button{width:32px;padding:0;font-size:20px;line-height:1}
+.cal-sem,.cal-dias{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;gap:2px}
+.cal-sem span{font:600 11px var(--font);color:var(--mute);padding:4px 0}
+.cal-dias span{font:510 13px/30px var(--font);border-radius:50%;width:32px;height:30px;margin:0 auto;font-variant-numeric:tabular-nums;position:relative}
+.cal-dias .jugado{color:var(--mute)}
+.cal-dias .ini::after{content:"";position:absolute;left:50%;bottom:2px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:#30d158}
+.cal-dias .hoy{background:var(--acc);color:#fff;font-weight:700;box-shadow:0 2px 8px rgba(10,132,255,.45)}
+.cal-dl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:10px 0 0;padding:9px 12px;background:rgba(255,255,255,.06);border-radius:14px;font-size:13px}
+.cal-dl dt{color:var(--mute)}.cal-dl dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+#cal .meter{margin:8px 2px 0}
+#cal .note{margin:8px 2px 0}
+.cal-p{width:100%;margin-top:8px}
+/* Desplegable «Militar»: activos de tu país con su icono */
+#fuerzas{width:min(320px,calc(100vw - 28px));max-height:calc(100vh - 90px);overflow:auto;padding:14px 14px 12px;scrollbar-width:thin}
+#fuerzas .note{margin:10px 2px 0}
+.fz-cab b{display:block;font:700 16px/1.2 var(--font);letter-spacing:-.015em}
+.fz-cab>span{display:block;color:var(--mute);font-size:12.5px;margin-top:3px}
+.fz-pw{display:flex;align-items:center;gap:10px;margin-top:8px}.fz-pw .meter{flex:1;margin:0}.fz-pw span{font:600 12px var(--font);color:var(--mute);white-space:nowrap}
+#fuerzas h4{font:600 11px var(--font);text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:14px 0 4px 4px}
+#fuerzas ul{list-style:none;margin:0;padding:4px;background:rgba(255,255,255,.06);border-radius:14px}
+#fuerzas li{display:flex;align-items:center;gap:10px;min-height:38px;padding:0 8px 0 4px;border-radius:10px;font-size:14px;font-weight:510}
+#fuerzas li:hover{background:var(--glass)}
+#fuerzas li img{width:34px;height:34px;flex:none;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+#fuerzas li span{flex:1}
+#fuerzas li b{font-weight:600;font-variant-numeric:tabular-nums}
+#fuerzas li label{display:flex;align-items:center;gap:10px;flex:1;min-height:38px;cursor:pointer}
+#fuerzas li label span{flex:1}
+#fuerzas .sw{margin-left:4px;cursor:pointer}
+/* Unidades propias en el mapa: icono sobre un disco con borde azul; globo rojo con el número cuando van agrupadas */
+#unidades{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.ud{position:absolute;width:34px;height:34px;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;
+  background:radial-gradient(circle,rgba(24,28,38,.78),rgba(24,28,38,.5));box-shadow:0 0 0 1.5px rgba(10,132,255,.95),0 2px 6px rgba(0,0,0,.45)}
+.ud img{width:28px;height:28px;object-fit:contain}
+.ud b{position:absolute;top:-12px;left:50%;transform:translateX(-50%);white-space:nowrap;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ff453a;color:#fff;
+  font:700 11px/18px var(--font);text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1.5px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.4)}
+.ud b:empty{display:none}
+/* Panel de órdenes: fijo abajo en el centro mientras haya unidades seleccionadas */
+#ficha{position:fixed;z-index:3;left:50%;bottom:14px;transform:translateX(-50%);width:min(430px,calc(100vw - 28px));max-height:56vh;overflow:auto;padding:14px 14px 12px;border-radius:24px;
+  background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.72);animation:aparece .18s ease-out;scrollbar-width:thin}
+#ficha[hidden]{display:none}
+#ficha .cerrar{margin:-4px -4px -30px 0;width:28px;height:28px}
+.fi-cab{display:flex;align-items:center;gap:10px;padding-right:30px}
+.fi-cab img{width:44px;height:44px;object-fit:contain;flex:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.fi-cab b{display:block;font:700 17px/1.2 var(--font);letter-spacing:-.015em}
+.fi-cab span{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
+.og{list-style:none;margin:10px 0 0;padding:4px;background:rgba(255,255,255,.06);border-radius:14px;max-height:172px;overflow:auto;scrollbar-width:thin}
+.og li{display:flex;align-items:center;gap:9px;padding:5px 6px}
+.og li img{width:28px;height:28px;object-fit:contain;flex:none}
+.og li div{flex:1;min-width:0}.og li b{display:block;font:600 13px var(--font)}
+.og li span{display:block;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.og li em{font:600 12px var(--font);font-style:normal;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.og li.mas{color:var(--mute);font-size:12px;justify-content:center}
+/* Barra de salud: verde, ámbar o roja según el porcentaje */
+.salud{display:flex;align-items:center;gap:8px;margin-top:5px}
+.salud i{flex:1;height:6px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}
+.salud s{display:block;height:100%;border-radius:999px;text-decoration:none;transition:width .4s}
+.salud b{font:600 11.5px var(--font);font-variant-numeric:tabular-nums;min-width:38px;text-align:right}
+.salud.ok s{background:linear-gradient(90deg,#30d158,#8ee36b)}.salud.ok b{color:#5fe07f}
+.salud.med s{background:linear-gradient(90deg,#ff9f0a,#ffd60a)}.salud.med b{color:#ffc23d}
+.salud.mal s{background:linear-gradient(90deg,#ff453a,#ff7a5c)}.salud.mal b{color:#ff6b5f}
+/* Ficha de instalación */
+#instFicha{position:fixed;z-index:5;width:260px;padding:12px 14px 12px;border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.75);animation:aparece .18s ease-out}
+#instFicha[hidden]{display:none}
+#instFicha .cerrar{margin:-4px -6px -30px 0;width:26px;height:26px}
+.if-t{display:block;font:700 15px/1.25 var(--font);padding-right:28px}
+.if-s{display:block;color:var(--mute);font-size:12.5px;margin:2px 0 6px}
+.if-n{margin:6px 0 0;color:var(--mute);font-size:12px}
+.acc5{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px}
+.acc5 button{grid-column:span 2;padding:0 6px;font-size:13px;min-height:36px}
+.acc5 button:nth-child(n+4){grid-column:span 3}
+.cant{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--mute)}
+.cant input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:5px;min-height:0;padding:0;border-radius:999px;background:rgba(255,255,255,.2)}
+.cant input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#ffd60a;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+#ficha .cant input[type=number]{width:74px;min-height:30px;padding:0 8px;border-radius:10px;background:var(--glass);font-variant-numeric:tabular-nums;cursor:text;text-align:right}
+.cant b{color:var(--ink);font-weight:510;white-space:nowrap}
+.radio{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--mute)}
+.radio input{flex:1;-webkit-appearance:none;appearance:none;height:5px;min-height:0;padding:0;border-radius:999px;background:rgba(255,255,255,.2)}
+.radio input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#64d2ff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.radio b{color:var(--ink);font-variant-numeric:tabular-nums;min-width:62px;text-align:right}
+#ficha .note{margin:9px 2px 0}
+/* Estado de cada icono de unidad: color del aro; seleccionado en amarillo; oculto semitransparente */
+.ud.e-ruta,.ud.e-atacando{box-shadow:0 0 0 2px #ff453a,0 2px 6px rgba(0,0,0,.45)}
+.ud.e-regreso{box-shadow:0 0 0 2px #30d158,0 2px 6px rgba(0,0,0,.45)}
+.ud.e-defensa{box-shadow:0 0 0 2px #64d2ff,0 0 0 5px rgba(100,210,255,.25)}
+.ud.e-mov{box-shadow:0 0 0 2px #ffd60a,0 2px 6px rgba(0,0,0,.45)}
+.ud.e-oculto{opacity:.45;box-shadow:0 0 0 1.5px rgba(255,255,255,.6)}
+.ud.enemigo{box-shadow:0 0 0 2px #ff453a,0 0 10px rgba(255,69,58,.5);background:radial-gradient(circle,rgba(60,18,18,.8),rgba(40,10,10,.55))}
+.ud.enemigo b{background:#3a3a3c}
+.ud.sel{box-shadow:0 0 0 3px #ffd60a,0 0 14px rgba(255,214,10,.65)}
+#gl.apunta{cursor:crosshair}
+/* Instalaciones dañadas: fuego o cráter con barra de vida */
+.dn{position:absolute;width:30px;transform:translate(-50%,-70%);pointer-events:none}
+.dn img{width:30px;height:30px;display:block}
+.dn i{display:block;height:4px;margin-top:1px;border-radius:999px;background:rgba(0,0,0,.55);overflow:hidden}
+.dn s{display:block;height:100%;background:#ff453a;text-decoration:none}
+/* Batalla: barra superior, cámara lenta y efectos */
+#batalla{position:fixed;z-index:4;top:var(--barH,76px);left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 28px));padding:12px 14px;border-radius:20px;
+  background:linear-gradient(180deg,rgba(255,80,60,.18),rgba(255,255,255,.03)),rgba(24,14,14,.78);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 0 0 1px rgba(255,69,58,.35),0 10px 30px rgba(0,0,0,.4);animation:aparece .3s ease-out}
+#batalla[hidden]{display:none}
+#batalla.bueno{background:linear-gradient(180deg,rgba(48,209,88,.2),rgba(255,255,255,.03)),rgba(14,24,16,.78)}
+.bt-cab{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.bt-cab b{font:700 15px var(--font)}.bt-cab button{min-height:28px;padding:0 12px;font-size:12px}
+.bt-f{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:12px;color:var(--mute)}
+.bt-f span{width:76px}.bt-f i{flex:1;height:8px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
+.bt-f s{display:block;height:100%;text-decoration:none;transition:width .25s linear}
+.bt-f[hidden]{display:none}
+.bt-f .sob{background:linear-gradient(90deg,#bf5af2,#ff375f)}
+.bt-f i.umbral{position:relative}.bt-f i.umbral::after{content:"";position:absolute;left:15%;top:0;bottom:0;width:2px;background:rgba(255,255,255,.85)}
+.bt-f .nos{background:linear-gradient(90deg,#0a84ff,#64d2ff)}.bt-f .ellos{background:linear-gradient(90deg,#ff453a,#ff9f0a)}
+.bt-f b{width:40px;text-align:right;color:var(--ink);font:600 12px var(--font);font-variant-numeric:tabular-nums}
+.bt-prog{margin-top:9px}.bt-prog i{display:block;height:3px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden}
+.bt-prog s{display:block;height:100%;background:#ffd60a;text-decoration:none;transition:width .25s linear}
+.bt-prog span{display:block;margin-top:5px;font-size:11.5px;color:var(--mute);text-align:center}
+/* Registro de bajas: bandera, texto y hora de juego; lo más reciente arriba */
+.bt-log{list-style:none;margin:9px 0 0;padding:8px 0 0;border-top:1px solid rgba(255,255,255,.12);max-height:168px;overflow:auto;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin}
+.bt-log:empty{display:none}
+.bt-log li{display:flex;align-items:center;gap:8px;padding:3px 6px;border-radius:8px;font-size:12.5px;line-height:1.3;animation:aparece .25s ease-out}
+.bt-log li.nos{background:rgba(255,69,58,.12)}
+.bt-log .fl{font-size:16px;line-height:1;flex:none}
+.bt-log .tx{flex:1}
+.bt-log .h{flex:none;color:var(--mute);font-size:11px;font-variant-numeric:tabular-nums}
+#relojBox.lento #fechaTxt{color:#ff6b5f}
+#efectos{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+.fx-p,.fx-t,.fx-e{position:absolute;left:0;top:0;will-change:transform}
+.fx-p img{width:22px;height:22px;display:block;filter:drop-shadow(0 0 4px rgba(255,200,80,.8))}
+.fx-t{width:4px;height:12px;border-radius:2px;background:linear-gradient(#fff6b0,#ffb020);box-shadow:0 0 6px #ffcc40}
+.fx-e img{width:30px;height:30px;display:block}.fx-e.g img{width:46px;height:46px}
+.ud .hpb{position:absolute;left:3px;right:3px;bottom:-7px;height:4px;border-radius:999px;background:rgba(0,0,0,.6);overflow:hidden;display:block}
+.ud .hpb s{display:block;height:100%;text-decoration:none;background:#30d158}
+.ud .hpb.med s{background:#ffd60a}.ud .hpb.mal s{background:#ff453a}
+
+/* Avisos de la partida */
+#avisos{position:fixed;top:calc(var(--barH,76px) + 4px);left:50%;transform:translateX(-50%);z-index:4;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.aviso{padding:8px 14px;border-radius:14px;font:510 13px var(--font);color:var(--ink);background:rgba(28,30,38,.82);box-shadow:0 4px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.15);
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);animation:aparece .25s ease-out;transition:opacity .6s}
+.aviso.malo{box-shadow:inset 3px 0 0 #ff453a,0 4px 16px rgba(0,0,0,.35)}
+.aviso.bueno{box-shadow:inset 3px 0 0 #30d158,0 4px 16px rgba(0,0,0,.35)}
+.aviso.fuera{opacity:0}
+/* Datos militares ajenos: clasificados */
+.clasif-tag{display:inline-flex;align-items:center;gap:5px;margin-left:6px;padding:2px 8px;border-radius:999px;background:rgba(255,69,58,.18);color:#ff8a80;letter-spacing:.04em}
+#info dl.clasif dd{display:flex;justify-content:flex-end;align-items:center}
+.tachado{display:block;height:11px;border-radius:3px;background:repeating-linear-gradient(135deg,rgba(255,255,255,.28) 0 4px,rgba(255,255,255,.14) 4px 8px)}
+#info .acc{margin-top:10px}
+#info .acc button:disabled{opacity:.55;cursor:default}
+#capas label{flex-direction:row-reverse;justify-content:space-between;border-radius:12px;padding:0 6px 0 10px}
+#capas label:hover{background:var(--glass)}
+/* Interruptores tipo iOS */
+.layers input,.sw{-webkit-appearance:none;appearance:none;flex:none;width:34px;height:20px;min-height:0;padding:0;border-radius:999px;position:relative;
+  background:rgba(120,120,128,.36);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);transition:background .25s}
+.layers input::after,.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
+.layers input:checked,.sw:checked{background:#30d158}
+.layers input:checked::after,.sw:checked::after{transform:translateX(14px)}
+.zoom{position:fixed;left:14px;bottom:14px;display:flex;gap:12px;align-items:center;padding:8px 16px;border-radius:999px}
+.zoom input[type=range]{-webkit-appearance:none;appearance:none;width:190px;min-height:0;height:6px;padding:0;border-radius:999px;background:rgba(255,255,255,.2)}
+.zoom input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35),inset 0 -1px 0 rgba(0,0,0,.08)}
+.zoom input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+#zv{font:600 17px var(--font);width:48px;text-align:right;font-variant-numeric:tabular-nums}
+#info{background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.03)),rgba(16,18,24,.5);position:fixed;right:14px;bottom:14px;width:min(350px,calc(100vw - 28px));max-height:62vh;overflow:auto;padding:16px 18px;border-radius:26px;scrollbar-width:thin}
+#info[hidden]{display:none}
+#info h2{font:700 24px/1.1 var(--font);letter-spacing:-.025em;margin:0 0 3px;padding-right:36px}
+/* Cerrar: círculo de cristal pegado arriba a la derecha, también al hacer scroll */
+.cerrar{position:sticky;top:0;float:right;z-index:1;width:30px;height:30px;min-height:0;padding:0;margin:-4px -6px -30px 0;display:grid;place-items:center;
+  color:var(--mute);background:rgba(58,60,68,.92);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 8px rgba(0,0,0,.35)}
+.cerrar:hover{color:var(--ink);background:rgba(78,80,90,.95)}
+#info .sub{color:var(--mute);font-size:13px;margin-bottom:10px}
+#info dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:0;padding:10px 12px;background:rgba(255,255,255,.06);border-radius:16px}
+#info dt{color:var(--mute);font-size:13px}
+#info dd{white-space:nowrap;margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:510}
+#info h3{font:600 12px var(--font);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 6px 4px;color:var(--mute)}
+.meter{height:6px;background:rgba(255,255,255,.14);border-radius:999px;margin-top:6px;overflow:hidden}.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),#64d2ff);border-radius:999px}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;transform:translate(-50%,-50%);font:600 14.4px var(--font);letter-spacing:.01em;color:#fff;text-shadow:0 0 3px rgba(0,0,0,.9),0 1px 6px rgba(0,0,0,.8);white-space:nowrap}
+.lb.big{font-size:18px;font-weight:700}
+.lb.hov{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px;color:#fff}
+/* Ciudades: más discretas que los países (menos peso, menor tamaño, algo apagadas) con un punto en su posición */
+.ct{position:absolute;transform:translate(-3px,-50%);display:flex;align-items:center;gap:4px;font:500 11px var(--font);color:rgba(255,255,255,.86);
+  text-shadow:0 0 2px rgba(0,0,0,.95),0 1px 4px rgba(0,0,0,.8);white-space:nowrap}
+.ct::before{content:"";flex:none;width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+.ct.cap{color:#fff;font-weight:590}
+.ct.cap::before{width:5px;height:5px;background:#1c1c1e;box-shadow:0 0 0 1.5px #fff,0 0 0 2.5px rgba(0,0,0,.5)}
+#tip{background:rgba(20,22,28,.55);position:fixed;pointer-events:none;font-size:13px;padding:7px 12px;display:none;border-radius:14px;font-weight:510}
+/* Arranque (carga y popup de nueva partida): ilustración de fondo, oscurecida para que se lea el texto encima */
+:root{--fondo:image-set(url(fondos/arranque_1360.webp) 1x,url(fondos/arranque.webp) 2x)}
+@media(min-width:1500px){:root{--fondo:url(fondos/arranque.webp)}}
+#load{position:fixed;inset:0;display:grid;place-items:center;z-index:9;
+  background:radial-gradient(ellipse at 50% 55%,rgba(5,8,13,.25),rgba(5,8,13,.8)),linear-gradient(180deg,rgba(5,8,13,.35),rgba(5,8,13,.65)),var(--fondo) center/cover no-repeat,var(--bg)}
+#load>div{width:min(380px,84vw);padding:20px 22px 16px;border-radius:24px;background:rgba(12,14,20,.55);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+  border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 14px 40px rgba(0,0,0,.5)}
+#load h1{margin-bottom:12px}#load .meter{height:6px}
+.note{color:var(--mute);font-size:12px;margin-top:10px}
+#leg{position:fixed;left:14px;bottom:72px;display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:20px}
+#leg[hidden]{display:none}
+.chip{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 12px 0 8px;font-size:13px;font-weight:510;justify-content:flex-start}
+.chip[aria-pressed=false]{opacity:.45;background:transparent;box-shadow:none}
+.chip[aria-pressed=true]{background:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;box-shadow:0 0 0 1.5px rgba(255,255,255,.7);vertical-align:-1px}
+.chip .dot{margin-right:0}
+.mix{display:flex;height:10px;border-radius:999px;overflow:hidden;margin:0 0 8px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15)}.mix i{display:block;height:100%}
+/* Popup de nueva partida: centrado con velo al empezar, tarjeta compacta mientras eliges en el mapa */
+#velo{position:fixed;inset:0;z-index:5;background:radial-gradient(ellipse at 50% 50%,rgba(5,8,13,.15),rgba(5,8,13,.7)),linear-gradient(180deg,rgba(5,8,13,.25),rgba(5,8,13,.55)),var(--fondo) center/cover no-repeat,var(--bg)}
+#velo[hidden],#partida[hidden],#yoBox[hidden]{display:none}
+#partida{position:fixed;z-index:6;display:flex;flex-direction:column;gap:12px;padding:20px 20px 18px;border-radius:28px;
+  background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(16,18,24,.62);animation:aparece .35s cubic-bezier(.3,1.2,.5,1)}
+#partida.inicio{left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto}
+#partida.mapa{left:50%;bottom:14px;transform:translateX(-50%);width:min(390px,calc(100vw - 28px));gap:9px;padding:14px 16px}
+#partida.mapa .solo-inicio,#partida.mapa #pSel dl{display:none}
+@media(max-width:1180px){#partida.mapa{top:var(--barH,130px);bottom:auto;left:14px;transform:none}}
+@keyframes aparece{from{opacity:0;scale:.96}}
+/* Paneles de la barra: tienda y diplomacia (a la derecha, bajo la barra; movibles) */
+#opsBox[hidden]{display:none}
+#opsBox button{display:flex;align-items:center;gap:6px}
+.panel-d{position:fixed;z-index:4;right:14px;top:var(--barH,76px);width:min(440px,calc(100vw - 28px));max-height:calc(100vh - var(--barH,76px) - 84px);overflow:auto;padding:14px 16px;border-radius:24px;
+  background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.8);animation:aparece .18s ease-out;scrollbar-width:thin}
+.panel-d[hidden]{display:none}
+.panel-d h2{font:700 20px/1.2 var(--font);margin:0 0 8px;padding-right:36px}
+.panel-d h3{font:600 11.5px var(--font);letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:14px 0 6px}
+.ti-fondos{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
+.ti-fondos>div{padding:9px 11px;border-radius:14px;background:rgba(255,255,255,.07)}
+.ti-fondos span{display:block;font-size:11.5px;color:var(--mute)}.ti-fondos b{display:block;font:700 18px var(--font);font-variant-numeric:tabular-nums}
+.ti-fondos i{display:block;font-style:normal;font-size:11px;color:#30d158;margin-top:2px}
+.ti-l,.ti-ped{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.ti-l li{display:grid;grid-template-columns:34px 1fr 64px auto;gap:8px;align-items:center;padding:6px 8px;border-radius:12px;background:rgba(255,255,255,.05)}
+.ti-l img,.ti-ped img{width:32px;height:32px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.ti-n b{display:block;font:600 13.5px var(--font)}.ti-n span{display:block;font-size:11px;color:var(--mute);line-height:1.3}
+.ti-l input{width:64px;min-height:30px;padding:0 8px;border-radius:10px;background:var(--glass);font-variant-numeric:tabular-nums}
+.ti-l button{min-height:30px;padding:0 10px;font-size:12px;white-space:nowrap}
+.ti-l button:disabled{opacity:.45;cursor:default}
+.ti-ped li{display:flex;align-items:center;gap:8px;font-size:12.5px}.ti-ped img{width:24px;height:24px}.ti-ped span{flex:1}.ti-ped b{font:600 12px var(--font);color:var(--mute)}
+.dl-modo{margin:-4px 0 8px}
+.dl-ia{display:inline-flex;align-items:center;gap:6px;margin-left:6px;cursor:pointer;color:var(--ink)}
+.dl-ctx{margin:8px 0 0;font-size:12px}
+#dBus{width:100%}
+.dl-lista{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.dl-c{display:flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;font-size:12.5px;background:rgba(255,255,255,.07)}
+.dl-c.on{background:rgba(10,132,255,.35)}
+.dl-c i{width:7px;height:7px;border-radius:50%;background:#8e8e93}
+.dl-c .fl,.dl-cab .fl{font-size:16px;line-height:1}
+.e-guerra{color:#ff6961}.dl-c i.e-guerra{background:#ff453a}.e-alianza{color:#30d158}.dl-c i.e-alianza{background:#30d158}.e-alto{color:#ffd60a}.dl-c i.e-alto{background:#ffd60a}
+.e-rendido,.e-conquistado{color:#bf5af2}.dl-c i.e-rendido{background:#bf5af2}
+.dl-conv{border-top:1px solid rgba(255,255,255,.12);padding-top:10px}
+.dl-cab{display:flex;align-items:center;gap:10px}.dl-cab .fl{font-size:30px}
+.dl-cab b{display:block;font:700 16px var(--font)}.dl-cab span{font-size:12px}
+.dl-rel{margin-left:auto;width:130px;font-size:11.5px;color:var(--mute);text-align:right}.dl-rel .meter i{background:linear-gradient(90deg,#ff453a,#ffd60a,#30d158);background-size:260px 100%}
+.dl-msgs{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow:auto;margin:10px 0;padding:2px;scrollbar-width:thin}
+.dm{max-width:85%;padding:8px 11px;border-radius:16px;font-size:13.5px;line-height:1.35;white-space:pre-wrap;animation:aparece .2s ease-out}
+.dm.yo{align-self:flex-end;background:#0a84ff;border-bottom-right-radius:5px}
+.dm.ellos{align-self:flex-start;background:rgba(255,255,255,.12);border-bottom-left-radius:5px}
+.dm.err{color:var(--mute);font-style:italic}
+.dm.esc{display:flex;gap:4px;padding:11px 13px}.dm.esc i{width:6px;height:6px;border-radius:50%;background:var(--mute);animation:latido 1s infinite}
+.dm.esc i:nth-child(2){animation-delay:.15s}.dm.esc i:nth-child(3){animation-delay:.3s}
+@keyframes latido{50%{opacity:.25}}
+.dl-sug{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}.dl-sug button{min-height:28px;padding:0 10px;font-size:12px}
+.dl-f{display:flex;gap:6px}.dl-f input{flex:1;background:var(--glass);border-radius:999px;padding:0 14px;cursor:text}
+
+/* Rendición de un país (o la tuya) */
+#rendicion{position:fixed;z-index:7;left:50%;top:28%;transform:translateX(-50%);width:min(400px,calc(100vw - 28px));padding:16px 18px 14px;border-radius:24px;
+  background:linear-gradient(180deg,rgba(255,214,10,.16),rgba(255,255,255,.03)),rgba(20,20,16,.82);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 0 1px rgba(255,214,10,.3),0 14px 40px rgba(0,0,0,.5);animation:aparece .3s cubic-bezier(.3,1.2,.5,1)}
+#rendicion[hidden]{display:none}
+.rd-cab{display:flex;align-items:center;gap:12px;padding-right:30px}
+.rd-fl{font-size:38px;line-height:1}
+.rd-cab b{display:block;font:700 19px/1.2 var(--font)}.rd-cab span{font-size:13px;color:var(--mute)}
+#rendicion p{margin:10px 0 12px;font-size:13.5px;color:var(--mute)}
+#rendicion .acc{display:flex;gap:8px}#rendicion .acc button{flex:1}
+/* Soberanía en la ficha del país: barra con la marca del 15 % */
+.sobe{display:flex;align-items:center;gap:10px}.sobe .meter{flex:1;position:relative}
+.sobe .meter s{position:absolute;top:-3px;bottom:-3px;width:2px;background:rgba(255,255,255,.85);text-decoration:none}
+.dif{font:600 12px var(--font);margin-right:4px}.dif.menos{color:#ff6961}.dif.mas{color:#30d158}
+#info .sobe{margin:2px 0 4px}
+.sobe b{font:600 15px var(--font);font-variant-numeric:tabular-nums}
+/* Paneles movibles: asa tipo iOS arriba al pasar el ratón; mientras se arrastra, sin selección de texto */
+.mov{cursor:grab}
+.mov::before{content:"";position:absolute;top:4px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:rgba(255,255,255,.32);opacity:0;transition:opacity .2s;pointer-events:none;z-index:2}
+.mov:hover::before,body.arrastrando .mov::before{opacity:1}
+body.arrastrando,body.arrastrando *{cursor:grabbing!important;-webkit-user-select:none;user-select:none}
+body.arrastrando .mov{transition:none;animation:none}
+#partida h2{font:700 24px/1.1 var(--font);letter-spacing:-.025em;margin:0}
+#partida.mapa h2{font-size:18px}
+#partida .sub{color:var(--mute);font-size:14px;margin:-4px 0 0}
+.campo{display:flex;flex-direction:column;gap:5px}
+.campo>span{font:600 12px var(--font);text-transform:uppercase;letter-spacing:.04em;color:var(--mute);padding-left:4px}
+#partida.mapa .campo{flex-direction:row;align-items:center;gap:10px}
+#partida.mapa .campo>span{width:86px;flex:none;padding:0;white-space:nowrap}
+#partida input{width:100%;cursor:text;font-size:15px;background-color:var(--glass);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+#partida input:focus{background-color:var(--glass2)}
+#pNom{padding:0 14px}
+#pNom::placeholder{color:var(--mute)}
+.pp{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.pp b{font:700 19px/1.2 var(--font);letter-spacing:-.02em;display:block}
+.pp .cap{color:var(--mute);font-size:13px}
+.pw{font:600 22px var(--font);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.pw small{font-size:12px;font-weight:510;color:var(--mute);display:block;letter-spacing:0}
+#pSel dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:12px 0 0;padding:10px 12px;background:rgba(255,255,255,.06);border-radius:16px}
+#pSel dt{color:var(--mute);font-size:13px}
+#pSel dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:510;white-space:nowrap}
+#pSel .note{margin:0}
+#pAviso{margin:0}#pAviso:empty{display:none}
+.acc{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.pri{background:var(--acc);font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 14px rgba(10,132,255,.35)}
+.pri:hover{background:#2a95ff}
+.pri:disabled,.pri:disabled:hover{opacity:.4;cursor:default;background:var(--acc);box-shadow:none;transform:none}
+.sec{background:var(--glass)}
+#yo .mute{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-right:6px}
+#yo b{font-weight:700}
+@media(max-width:700px){.layers{font-size:13px}input[type=search]{width:140px}.zoom input[type=range]{width:110px}#info{max-height:38vh;bottom:72px}}
+</style>
+</head>
+<body>
+<div id="load"><div><h1>Cargando Global War…</h1><div class="meter"><i id="lp" style="width:0"></i></div><p id="lt" class="note">Preparando texturas</p></div></div>
+<canvas id="gl"></canvas>
+<div id="labels"></div>
+<div id="unidades"></div>
+<div id="ficha" class="box" role="dialog" aria-label="Órdenes" hidden></div>
+<div id="avisos" aria-live="polite"></div>
+<div id="efectos" aria-hidden="true"></div>
+<div id="batalla" class="box" role="status" hidden>
+  <div class="bt-cab"><b id="batTit">Batalla</b><button id="batIr" class="sec">Ver</button></div>
+  <div class="bt-f"><span>Tus fuerzas</span><i><s id="batNos" class="nos"></s></i><b id="batNosP"></b></div>
+  <div class="bt-f"><span>Enemigo</span><i><s id="batEllos" class="ellos"></s></i><b id="batEllosP"></b></div>
+  <div class="bt-f" id="batSobF" hidden title="Se rinde al bajar del 15 %"><span id="batSobN">Soberanía</span><i class="umbral"><s id="batSob" class="sob"></s></i><b id="batSobP"></b></div>
+  <div class="bt-prog"><i><s id="batProg"></s></i><span id="batRit"></span></div>
+  <ol id="batLog" class="bt-log" aria-label="Bajas" aria-live="polite"></ol>
+</div>
+<div id="instFicha" class="box" role="dialog" aria-label="Instalación" hidden></div>
+<div id="rendicion" class="box" role="alertdialog" aria-label="Rendición" hidden></div>
+<div id="tienda" class="box panel-d" role="dialog" aria-label="Tienda militar" hidden></div>
+<div id="diplo" class="box panel-d" role="dialog" aria-label="Diplomacia" hidden></div>
+<div class="bar">
+  <div class="box"><h1>Global War</h1></div>
+  <div class="box" id="yoBox" hidden><button id="yo" title="Ir a tu país"></button></div>
+  <div class="menu" id="relojBox" hidden>
+    <div class="box seg"><button id="pausa" class="ico"></button><button id="fechaBtn" aria-expanded="false" aria-controls="cal" title="Calendario">
+      <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.8" width="13" height="11.7" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.5 6.5h13M5 1.2v3M11 1.2v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      <span id="fechaTxt"></span></button></div>
+    <div class="box desp" id="cal" hidden></div>
+  </div>
+  <div class="box seg" role="group" aria-label="Vista">
+    <button id="vPol" aria-pressed="false">Política</button>
+    <button id="vRel" aria-pressed="true">Relieve</button>
+  </div>
+  <div class="menu">
+    <div class="box seg"><button id="mapaBtn" aria-expanded="false" aria-controls="capas">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8L1.5 5 8 8.2 14.5 5z M1.5 8L8 11.2 14.5 8 M1.5 11L8 14.2 14.5 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      Mapa
+      <svg class="flecha" width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-opacity=".7" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+    </button></div>
+  <div class="box layers desp" id="capas" hidden>
+    <label><input type="checkbox" id="cRoads">Carreteras</label>
+    <label><input type="checkbox" id="cRiv" checked>Ríos</label>
+    <label><input type="checkbox" id="cAir">Aeropuertos</label>
+    <label><input type="checkbox" id="cPort">Puertos</label>
+    <label><input type="checkbox" id="cEn">Energía</label>
+    <label><input type="checkbox" id="cSky" checked>Espacio aéreo</label>
+    <label><input type="checkbox" id="cLab" checked>Nombres</label>
+    <label><input type="checkbox" id="cCity">Ciudades</label>
+  </div>
+  </div>
+  <div class="menu">
+    <div class="box seg"><button id="milBtn" aria-expanded="false" aria-controls="fuerzas">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l5.5 2v4.2c0 3.2-2.3 5.7-5.5 6.8-3.2-1.1-5.5-3.6-5.5-6.8V3.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 5.2l.9 1.9 2 .2-1.5 1.4.4 2L8 9.7l-1.8 1 .4-2-1.5-1.4 2-.2z" fill="currentColor"/></svg>
+      Militar
+      <svg class="flecha" width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-opacity=".7" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+    </button></div>
+    <div class="box desp" id="fuerzas" hidden></div>
+  </div>
+  <div class="box seg" id="opsBox" hidden>
+    <button id="tiendaBtn" title="Comprar armas y equipamiento con tu presupuesto de defensa"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h1.8l1.6 7.4h7.1L14 5H4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="6.2" cy="13" r="1.2" fill="currentColor"/><circle cx="11.6" cy="13" r="1.2" fill="currentColor"/></svg> Tienda</button>
+    <button id="diploBtn" title="Conversaciones con otros países"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h8.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H6L3.5 12.5V10.5H2A1.5 1.5 0 0 1 .5 9V5A1.5 1.5 0 0 1 2 3.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M13.5 6h.5a1.5 1.5 0 0 1 1.5 1.5v3.5A1.5 1.5 0 0 1 14 12.5h-.5v2l-2.2-2H8.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg> Diplomacia</button>
+  </div>
+  <div class="box seg">
+    <select id="reg" aria-label="Ir a región"></select>
+    <input type="search" id="q" list="ql" placeholder="Buscar país" aria-label="Buscar país">
+    <datalist id="ql"></datalist>
+  </div>
+</div>
+<div id="leg" class="box" hidden aria-label="Tipos de central"></div>
+<div class="zoom box">
+  <input type="range" id="z" min="0" max="2.996" step="0.01" value="0" aria-label="Zoom">
+  <span id="zv">1x</span>
+</div>
+<div id="info" class="box"><h2>Elige un país</h2><div class="sub">Pulsa el nombre de un país o búscalo arriba. Arrastra para girar el globo y usa la rueda para acercar.</div><p class="note" id="src"></p></div>
+<div id="tip" class="box"></div>
+<div id="velo" hidden></div>
+<div id="partida" class="box" role="dialog" aria-labelledby="ptit" hidden>
+  <h2 id="ptit">Nueva partida</h2>
+  <p class="sub solo-inicio">Escribe tu nombre y elige el país que vas a dirigir. Con «Elegir en el mapa» puedes recorrer el globo y consultar los datos de cada país antes de decidirte.</p>
+  <label class="campo"><span>Tu nombre</span><input type="text" id="pNom" maxlength="24" autocomplete="nickname" spellcheck="false" placeholder="¿Cómo te llamas, comandante?"></label>
+  <label class="campo"><span>Tu país</span><input type="search" id="pBus" list="ql" placeholder="Buscar país…"></label>
+  <div id="pSel"></div>
+  <p class="note" id="pAviso"></p>
+  <div class="acc">
+    <button id="pMapa" class="sec solo-inicio">Elegir en el mapa</button>
+    <button id="pOk" class="pri" disabled>Confirmar</button>
+  </div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module" src="app.js?v=68"></script>
+</body>
+</html>

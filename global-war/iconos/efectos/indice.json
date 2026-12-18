@@ -1,0 +1,290 @@
+[
+ {
+  "archivo": "11_misil_balistico_intercontinental.svg",
+  "fila": 1,
+  "columna": 1,
+  "nombre": "misil_balistico_intercontinental",
+  "animacion": "propulsion",
+  "trazados": 7
+ },
+ {
+  "archivo": "12_misil_crucero.svg",
+  "fila": 1,
+  "columna": 2,
+  "nombre": "misil_crucero",
+  "animacion": "propulsion",
+  "trazados": 12
+ },
+ {
+  "archivo": "13_planeador_hipersonico.svg",
+  "fila": 1,
+  "columna": 3,
+  "nombre": "planeador_hipersonico",
+  "animacion": "propulsion",
+  "trazados": 8
+ },
+ {
+  "archivo": "14_misil_aire_aire.svg",
+  "fila": 1,
+  "columna": 4,
+  "nombre": "misil_aire_aire",
+  "animacion": "propulsion",
+  "trazados": 4
+ },
+ {
+  "archivo": "15_misil_tierra_aire.svg",
+  "fila": 1,
+  "columna": 5,
+  "nombre": "misil_tierra_aire",
+  "animacion": "propulsion",
+  "trazados": 6
+ },
+ {
+  "archivo": "16_misil_antibuque.svg",
+  "fila": 1,
+  "columna": 6,
+  "nombre": "misil_antibuque",
+  "animacion": "propulsion",
+  "trazados": 11
+ },
+ {
+  "archivo": "21_bomba_aerea.svg",
+  "fila": 2,
+  "columna": 1,
+  "nombre": "bomba_aerea",
+  "animacion": null,
+  "trazados": 9
+ },
+ {
+  "archivo": "22_bomba_guiada_laser.svg",
+  "fila": 2,
+  "columna": 2,
+  "nombre": "bomba_guiada_laser",
+  "animacion": null,
+  "trazados": 5
+ },
+ {
+  "archivo": "23_bomba_racimo.svg",
+  "fila": 2,
+  "columna": 3,
+  "nombre": "bomba_racimo",
+  "animacion": null,
+  "trazados": 18
+ },
+ {
+  "archivo": "24_proyectil_artilleria.svg",
+  "fila": 2,
+  "columna": 4,
+  "nombre": "proyectil_artilleria",
+  "animacion": null,
+  "trazados": 6
+ },
+ {
+  "archivo": "25_torpedo.svg",
+  "fila": 2,
+  "columna": 5,
+  "nombre": "torpedo",
+  "animacion": null,
+  "trazados": 11
+ },
+ {
+  "archivo": "26_mina_naval.svg",
+  "fila": 2,
+  "columna": 6,
+  "nombre": "mina_naval",
+  "animacion": null,
+  "trazados": 6
+ },
+ {
+  "archivo": "31_impacto_pequeno.svg",
+  "fila": 3,
+  "columna": 1,
+  "nombre": "impacto_pequeno",
+  "animacion": "explosion",
+  "trazados": 7
+ },
+ {
+  "archivo": "32_bola_fuego_mediana.svg",
+  "fila": 3,
+  "columna": 2,
+  "nombre": "bola_fuego_mediana",
+  "animacion": "explosion",
+  "trazados": 19
+ },
+ {
+  "archivo": "33_bola_fuego_grande.svg",
+  "fila": 3,
+  "columna": 3,
+  "nombre": "bola_fuego_grande",
+  "animacion": "explosion",
+  "trazados": 26
+ },
+ {
+  "archivo": "34_bombardeo_artilleria.svg",
+  "fila": 3,
+  "columna": 4,
+  "nombre": "bombardeo_artilleria",
+  "animacion": "parpadeo",
+  "trazados": 14
+ },
+ {
+  "archivo": "35_bombardeo_alfombra.svg",
+  "fila": 3,
+  "columna": 5,
+  "nombre": "bombardeo_alfombra",
+  "animacion": "parpadeo",
+  "trazados": 20
+ },
+ {
+  "archivo": "36_vehiculo_en_llamas.svg",
+  "fila": 3,
+  "columna": 6,
+  "nombre": "vehiculo_en_llamas",
+  "animacion": "fuego",
+  "trazados": 29
+ },
+ {
+  "archivo": "41_explosion_submarina.svg",
+  "fila": 4,
+  "columna": 1,
+  "nombre": "explosion_submarina",
+  "animacion": "latido",
+  "trazados": 20
+ },
+ {
+  "archivo": "42_buque_alcanzado_ardiendo.svg",
+  "fila": 4,
+  "columna": 2,
+  "nombre": "buque_alcanzado_ardiendo",
+  "animacion": "fuego",
+  "trazados": 35
+ },
+ {
+  "archivo": "43_incendio_petroleo.svg",
+  "fila": 4,
+  "columna": 3,
+  "nombre": "incendio_petroleo",
+  "animacion": "fuego",
+  "trazados": 40
+ },
+ {
+  "archivo": "44_incendio_forestal.svg",
+  "fila": 4,
+  "columna": 4,
+  "nombre": "incendio_forestal",
+  "animacion": "fuego",
+  "trazados": 53
+ },
+ {
+  "archivo": "45_crater_humeante.svg",
+  "fila": 4,
+  "columna": 5,
+  "nombre": "crater_humeante",
+  "animacion": "humo",
+  "trazados": 58
+ },
+ {
+  "archivo": "46_edificio_derrumbado.svg",
+  "fila": 4,
+  "columna": 6,
+  "nombre": "edificio_derrumbado",
+  "animacion": "humo",
+  "trazados": 61
+ },
+ {
+  "archivo": "51_destello_nuclear.svg",
+  "fila": 5,
+  "columna": 1,
+  "nombre": "destello_nuclear",
+  "animacion": "destello",
+  "trazados": 7
+ },
+ {
+  "archivo": "52_bola_fuego_nuclear.svg",
+  "fila": 5,
+  "columna": 2,
+  "nombre": "bola_fuego_nuclear",
+  "animacion": "latido",
+  "trazados": 13
+ },
+ {
+  "archivo": "53_hongo_nuclear.svg",
+  "fila": 5,
+  "columna": 3,
+  "nombre": "hongo_nuclear",
+  "animacion": "hongo",
+  "trazados": 24
+ },
+ {
+  "archivo": "54_onda_expansiva.svg",
+  "fila": 5,
+  "columna": 4,
+  "nombre": "onda_expansiva",
+  "animacion": "onda",
+  "trazados": 12
+ },
+ {
+  "archivo": "55_lluvia_radiactiva.svg",
+  "fila": 5,
+  "columna": 5,
+  "nombre": "lluvia_radiactiva",
+  "animacion": "deriva",
+  "trazados": 16
+ },
+ {
+  "archivo": "56_zona_arrasada.svg",
+  "fila": 5,
+  "columna": 6,
+  "nombre": "zona_arrasada",
+  "animacion": "brasas",
+  "trazados": 46
+ },
+ {
+  "archivo": "61_intercepcion_misil.svg",
+  "fila": 6,
+  "columna": 1,
+  "nombre": "intercepcion_misil",
+  "animacion": "destello",
+  "trazados": 25
+ },
+ {
+  "archivo": "62_fuego_antiaereo.svg",
+  "fila": 6,
+  "columna": 2,
+  "nombre": "fuego_antiaereo",
+  "animacion": "parpadeo",
+  "trazados": 34
+ },
+ {
+  "archivo": "63_barrido_radar.svg",
+  "fila": 6,
+  "columna": 3,
+  "nombre": "barrido_radar",
+  "animacion": "radar",
+  "trazados": 31
+ },
+ {
+  "archivo": "64_interferencia_electronica.svg",
+  "fila": 6,
+  "columna": 4,
+  "nombre": "interferencia_electronica",
+  "animacion": "interferencia",
+  "trazados": 15
+ },
+ {
+  "archivo": "65_cortina_humo.svg",
+  "fila": 6,
+  "columna": 5,
+  "nombre": "cortina_humo",
+  "animacion": "deriva",
+  "trazados": 36
+ },
+ {
+  "archivo": "66_lanzamiento_paracaidas.svg",
+  "fila": 6,
+  "columna": 6,
+  "nombre": "lanzamiento_paracaidas",
+  "animacion": "balanceo",
+  "trazados": 22
+ }
+]

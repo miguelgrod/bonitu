@@ -1,0 +1,146 @@
+[
+ {
+  "archivo": "11_efectivos.svg",
+  "fila": 1,
+  "columna": 1,
+  "nombre": "efectivos",
+  "animacion": null,
+  "trazados": 76
+ },
+ {
+  "archivo": "12_reservistas.svg",
+  "fila": 1,
+  "columna": 2,
+  "nombre": "reservistas",
+  "animacion": null,
+  "trazados": 73
+ },
+ {
+  "archivo": "13_paramilitares.svg",
+  "fila": 1,
+  "columna": 3,
+  "nombre": "paramilitares",
+  "animacion": null,
+  "trazados": 50
+ },
+ {
+  "archivo": "14_espias.svg",
+  "fila": 1,
+  "columna": 4,
+  "nombre": "espias",
+  "animacion": null,
+  "trazados": 54
+ },
+ {
+  "archivo": "15_tanques.svg",
+  "fila": 1,
+  "columna": 5,
+  "nombre": "tanques",
+  "animacion": null,
+  "trazados": 128
+ },
+ {
+  "archivo": "16_aviones_combate.svg",
+  "fila": 1,
+  "columna": 6,
+  "nombre": "aviones_combate",
+  "animacion": null,
+  "trazados": 74
+ },
+ {
+  "archivo": "21_helicopteros_ataque.svg",
+  "fila": 2,
+  "columna": 1,
+  "nombre": "helicopteros_ataque",
+  "animacion": null,
+  "trazados": 61
+ },
+ {
+  "archivo": "22_satelites.svg",
+  "fila": 2,
+  "columna": 2,
+  "nombre": "satelites",
+  "animacion": null,
+  "trazados": 85
+ },
+ {
+  "archivo": "23_portaaviones.svg",
+  "fila": 2,
+  "columna": 3,
+  "nombre": "portaaviones",
+  "animacion": null,
+  "trazados": 80
+ },
+ {
+  "archivo": "24_cruceros.svg",
+  "fila": 2,
+  "columna": 4,
+  "nombre": "cruceros",
+  "animacion": null,
+  "trazados": 64
+ },
+ {
+  "archivo": "25_destructores.svg",
+  "fila": 2,
+  "columna": 5,
+  "nombre": "destructores",
+  "animacion": null,
+  "trazados": 73
+ },
+ {
+  "archivo": "26_fragatas.svg",
+  "fila": 2,
+  "columna": 6,
+  "nombre": "fragatas",
+  "animacion": null,
+  "trazados": 56
+ },
+ {
+  "archivo": "31_corbetas.svg",
+  "fila": 3,
+  "columna": 1,
+  "nombre": "corbetas",
+  "animacion": null,
+  "trazados": 58
+ },
+ {
+  "archivo": "32_buques_anfibios.svg",
+  "fila": 3,
+  "columna": 2,
+  "nombre": "buques_anfibios",
+  "animacion": null,
+  "trazados": 79
+ },
+ {
+  "archivo": "33_submarinos_nucleares.svg",
+  "fila": 3,
+  "columna": 3,
+  "nombre": "submarinos_nucleares",
+  "animacion": null,
+  "trazados": 38
+ },
+ {
+  "archivo": "34_submarinos_convencionales.svg",
+  "fila": 3,
+  "columna": 4,
+  "nombre": "submarinos_convencionales",
+  "animacion": null,
+  "trazados": 33
+ },
+ {
+  "archivo": "35_cabezas_nucleares.svg",
+  "fila": 3,
+  "columna": 5,
+  "nombre": "cabezas_nucleares",
+  "animacion": null,
+  "trazados": 65
+ },
+ {
+  "archivo": "36_cuartel_general.svg",
+  "fila": 3,
+  "columna": 6,
+  "nombre": "cuartel_general",
+  "animacion": null,
+  "trazados": 120
+ }
+]

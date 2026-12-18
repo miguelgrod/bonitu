@@ -1,0 +1,299 @@
+[
+ {
+  "archivo": "11_escuadra_infanteria.svg",
+  "fila": 1,
+  "columna": 1,
+  "nombre": "escuadra_infanteria",
+  "animacion": null,
+  "trazados": 10
+ },
+ {
+  "archivo": "12_batallon_infanteria.svg",
+  "fila": 1,
+  "columna": 2,
+  "nombre": "batallon_infanteria",
+  "animacion": null,
+  "trazados": 29
+ },
+ {
+  "archivo": "13_fuerzas_especiales.svg",
+  "fila": 1,
+  "columna": 3,
+  "nombre": "fuerzas_especiales",
+  "animacion": null,
+  "trazados": 10
+ },
+ {
+  "archivo": "14_carro_combate.svg",
+  "fila": 1,
+  "columna": 4,
+  "nombre": "carro_combate",
+  "animacion": null,
+  "trazados": 42
+ },
+ {
+  "archivo": "15_tanque_ligero.svg",
+  "fila": 1,
+  "columna": 5,
+  "nombre": "tanque_ligero",
+  "animacion": null,
+  "trazados": 35
+ },
+ {
+  "archivo": "16_vehiculo_combate_infanteria.svg",
+  "fila": 1,
+  "columna": 6,
+  "nombre": "vehiculo_combate_infanteria",
+  "animacion": null,
+  "trazados": 30
+ },
+ {
+  "archivo": "21_blindado_transporte_8x8.svg",
+  "fila": 2,
+  "columna": 1,
+  "nombre": "blindado_transporte_8x8",
+  "animacion": null,
+  "trazados": 34
+ },
+ {
+  "archivo": "22_obus_autopropulsado.svg",
+  "fila": 2,
+  "columna": 2,
+  "nombre": "obus_autopropulsado",
+  "animacion": null,
+  "trazados": 47
+ },
+ {
+  "archivo": "23_lanzacohetes_multiple.svg",
+  "fila": 2,
+  "columna": 3,
+  "nombre": "lanzacohetes_multiple",
+  "animacion": null,
+  "trazados": 39
+ },
+ {
+  "archivo": "24_bateria_antiaerea_radar.svg",
+  "fila": 2,
+  "columna": 4,
+  "nombre": "bateria_antiaerea_radar",
+  "animacion": null,
+  "trazados": 37
+ },
+ {
+  "archivo": "25_lanzador_misil_balistico.svg",
+  "fila": 2,
+  "columna": 5,
+  "nombre": "lanzador_misil_balistico",
+  "animacion": null,
+  "trazados": 42
+ },
+ {
+  "archivo": "26_convoy_suministros.svg",
+  "fila": 2,
+  "columna": 6,
+  "nombre": "convoy_suministros",
+  "animacion": null,
+  "trazados": 49
+ },
+ {
+  "archivo": "31_caza_superioridad_aerea.svg",
+  "fila": 3,
+  "columna": 1,
+  "nombre": "caza_superioridad_aerea",
+  "animacion": null,
+  "trazados": 21
+ },
+ {
+  "archivo": "32_caza_furtivo.svg",
+  "fila": 3,
+  "columna": 2,
+  "nombre": "caza_furtivo",
+  "animacion": null,
+  "trazados": 35
+ },
+ {
+  "archivo": "33_caza_polivalente.svg",
+  "fila": 3,
+  "columna": 3,
+  "nombre": "caza_polivalente",
+  "animacion": null,
+  "trazados": 22
+ },
+ {
+  "archivo": "34_bombardero_estrategico.svg",
+  "fila": 3,
+  "columna": 4,
+  "nombre": "bombardero_estrategico",
+  "animacion": null,
+  "trazados": 24
+ },
+ {
+  "archivo": "35_bombardero_furtivo_ala_volante.svg",
+  "fila": 3,
+  "columna": 5,
+  "nombre": "bombardero_furtivo_ala_volante",
+  "animacion": null,
+  "trazados": 27
+ },
+ {
+  "archivo": "36_helicoptero_ataque.svg",
+  "fila": 3,
+  "columna": 6,
+  "nombre": "helicoptero_ataque",
+  "animacion": null,
+  "trazados": 8
+ },
+ {
+  "archivo": "41_avion_transporte.svg",
+  "fila": 4,
+  "columna": 1,
+  "nombre": "avion_transporte",
+  "animacion": null,
+  "trazados": 28
+ },
+ {
+  "archivo": "42_avion_cisterna.svg",
+  "fila": 4,
+  "columna": 2,
+  "nombre": "avion_cisterna",
+  "animacion": null,
+  "trazados": 16
+ },
+ {
+  "archivo": "43_avion_alerta_temprana_awacs.svg",
+  "fila": 4,
+  "columna": 3,
+  "nombre": "avion_alerta_temprana_awacs",
+  "animacion": null,
+  "trazados": 21
+ },
+ {
+  "archivo": "44_helicoptero_transporte.svg",
+  "fila": 4,
+  "columna": 4,
+  "nombre": "helicoptero_transporte",
+  "animacion": null,
+  "trazados": 18
+ },
+ {
+  "archivo": "45_dron_combate.svg",
+  "fila": 4,
+  "columna": 5,
+  "nombre": "dron_combate",
+  "animacion": null,
+  "trazados": 18
+ },
+ {
+  "archivo": "46_avion_patrulla_maritima.svg",
+  "fila": 4,
+  "columna": 6,
+  "nombre": "avion_patrulla_maritima",
+  "animacion": null,
+  "trazados": 25
+ },
+ {
+  "archivo": "51_portaaviones_nuclear.svg",
+  "fila": 5,
+  "columna": 1,
+  "nombre": "portaaviones_nuclear",
+  "animacion": null,
+  "trazados": 55
+ },
+ {
+  "archivo": "52_destructor_misiles.svg",
+  "fila": 5,
+  "columna": 2,
+  "nombre": "destructor_misiles",
+  "animacion": null,
+  "trazados": 29
+ },
+ {
+  "archivo": "53_fragata.svg",
+  "fila": 5,
+  "columna": 3,
+  "nombre": "fragata",
+  "animacion": null,
+  "trazados": 27
+ },
+ {
+  "archivo": "54_corbeta.svg",
+  "fila": 5,
+  "columna": 4,
+  "nombre": "corbeta",
+  "animacion": null,
+  "trazados": 25
+ },
+ {
+  "archivo": "55_buque_asalto_anfibio.svg",
+  "fila": 5,
+  "columna": 5,
+  "nombre": "buque_asalto_anfibio",
+  "animacion": null,
+  "trazados": 41
+ },
+ {
+  "archivo": "56_patrullera_lanzamisiles.svg",
+  "fila": 5,
+  "columna": 6,
+  "nombre": "patrullera_lanzamisiles",
+  "animacion": null,
+  "trazados": 16
+ },
+ {
+  "archivo": "61_submarino_ataque_nuclear.svg",
+  "fila": 6,
+  "columna": 1,
+  "nombre": "submarino_ataque_nuclear",
+  "animacion": null,
+  "trazados": 24
+ },
+ {
+  "archivo": "62_submarino_misiles_balisticos.svg",
+  "fila": 6,
+  "columna": 2,
+  "nombre": "submarino_misiles_balisticos",
+  "animacion": null,
+  "trazados": 27
+ },
+ {
+  "archivo": "63_dragaminas.svg",
+  "fila": 6,
+  "columna": 3,
+  "nombre": "dragaminas",
+  "animacion": null,
+  "trazados": 12
+ },
+ {
+  "archivo": "64_buque_aprovisionamiento.svg",
+  "fila": 6,
+  "columna": 4,
+  "nombre": "buque_aprovisionamiento",
+  "animacion": null,
+  "trazados": 46
+ },
+ {
+  "archivo": "65_bateria_costera_antibuque.svg",
+  "fila": 6,
+  "columna": 5,
+  "nombre": "bateria_costera_antibuque",
+  "animacion": null,
+  "trazados": 37
+ },
+ {
+  "archivo": "66_cuartel_general.svg",
+  "fila": 6,
+  "columna": 6,
+  "nombre": "cuartel_general",
+  "animacion": null,
+  "trazados": 71
+ },
+ {
+  "archivo": "67_espia.svg",
+  "fila": 6,
+  "columna": 7,
+  "nombre": "espia",
+  "animacion": null,
+  "trazados": 14,
+  "nota": "dibujado a mano, no viene de la hoja de nano banana"
+ }
+]

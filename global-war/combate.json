@@ -1,0 +1,53 @@
+{
+  "version": "2026-12-18",
+  "notas": "Valores por unidad (un tanque, un soldado...). vida: puntos de defensa; ataque: puntos que resta cada disparo; disparos_dia: disparos por día de juego (1 hora de juego = 24 s reales; 1 día ≈ 9,6 min); alcance_km: distancia de tiro; velocidad_kmh: velocidad media de marcha en el mapa (incluye paradas, repostajes y logística, no la punta); vision_km: radio que descubre en el mapa (niebla de exploración); preparacion_h: horas de juego desde la orden hasta que se ponen en marcha; clase: cómo se le puede atacar (tierra = personal, blindado, aire, mar, sub, espacio); contra: eficacia de su ataque según la clase del blanco (1 = todo el ataque, 0,05 = el 5 %; inst = instalaciones; si no aparece, no puede dispararle). municion: misiles o proyectiles por unidad y salida (sin el campo, ilimitada); dano_inst: puntos que quita cada disparo a una instalación; rearme_h: horas en base para recargar la munición. Se puede retocar libremente para equilibrar el juego.",
+  "unidades": {
+    "efectivos_activos": {"vida": 10, "ataque": 1, "disparos_dia": 3, "alcance_km": 2, "velocidad_kmh": 15, "clase": "tierra", "contra": {"tierra": 1, "blindado": 0.05, "inst": 1}, "preparacion_h": 0.1, "vision_km": 20, "dano_inst": 1},
+    "reservistas": {"vida": 8, "ataque": 0.8, "disparos_dia": 2, "alcance_km": 2, "velocidad_kmh": 15, "clase": "tierra", "contra": {"tierra": 1, "blindado": 0.05, "inst": 1}, "preparacion_h": 0.2, "vision_km": 15, "dano_inst": 0.8},
+    "paramilitares": {"vida": 8, "ataque": 1, "disparos_dia": 3, "alcance_km": 2, "velocidad_kmh": 15, "clase": "tierra", "contra": {"tierra": 1, "blindado": 0.03, "inst": 1}, "preparacion_h": 0.1, "vision_km": 20, "dano_inst": 1},
+    "espias": {"vida": 5, "ataque": 0, "disparos_dia": 0, "alcance_km": 0, "velocidad_kmh": 40, "clase": "tierra", "contra": {}, "funcion": "espionaje: no combaten", "preparacion_h": 0.05, "vision_km": 40, "dano_inst": 0},
+    "tanques": {"vida": 200, "ataque": 50, "disparos_dia": 6, "alcance_km": 4, "velocidad_kmh": 15, "clase": "blindado", "contra": {"tierra": 1, "blindado": 1, "inst": 1}, "preparacion_h": 0.1, "vision_km": 25, "municion": 8, "dano_inst": 60, "rearme_h": 12},
+    "aviones_combate": {"vida": 150, "ataque": 120, "disparos_dia": 4, "alcance_km": 60, "velocidad_kmh": 600, "clase": "aire", "contra": {"aire": 1, "tierra": 0.6, "blindado": 1, "mar": 1, "inst": 1}, "preparacion_h": 0.05, "vision_km": 150, "municion": 8, "dano_inst": 400, "rearme_h": 6},
+    "helicopteros_ataque": {"vida": 120, "ataque": 80, "disparos_dia": 6, "alcance_km": 8, "velocidad_kmh": 180, "clase": "aire", "contra": {"tierra": 1, "blindado": 1, "mar": 0.5, "inst": 0.7}, "preparacion_h": 0.05, "vision_km": 60, "municion": 8, "dano_inst": 150, "rearme_h": 6},
+    "satelites_militares": {"vida": 300, "ataque": 0, "disparos_dia": 0, "alcance_km": 0, "velocidad_kmh": 0, "clase": "espacio", "contra": {}, "funcion": "reconocimiento: no combaten", "preparacion_h": 0, "vision_km": 0, "dano_inst": 0},
+    "portaaviones": {"vida": 6000, "ataque": 100, "disparos_dia": 4, "alcance_km": 40, "velocidad_kmh": 35, "clase": "mar", "contra": {"aire": 1, "mar": 0.5}, "preparacion_h": 0.15, "vision_km": 150, "municion": 8, "dano_inst": 0, "rearme_h": 24},
+    "cruceros": {"vida": 2500, "ataque": 250, "disparos_dia": 4, "alcance_km": 300, "velocidad_kmh": 35, "clase": "mar", "contra": {"aire": 1, "mar": 1, "tierra": 0.5, "blindado": 0.5, "inst": 1}, "preparacion_h": 0.1, "vision_km": 100, "municion": 8, "dano_inst": 600, "rearme_h": 24},
+    "destructores": {"vida": 1800, "ataque": 200, "disparos_dia": 4, "alcance_km": 250, "velocidad_kmh": 35, "clase": "mar", "contra": {"aire": 1, "mar": 1, "sub": 1, "tierra": 0.5, "blindado": 0.5, "inst": 1}, "preparacion_h": 0.1, "vision_km": 90, "municion": 8, "dano_inst": 500, "rearme_h": 24},
+    "fragatas": {"vida": 1200, "ataque": 140, "disparos_dia": 4, "alcance_km": 150, "velocidad_kmh": 33, "clase": "mar", "contra": {"aire": 1, "mar": 1, "sub": 1}, "preparacion_h": 0.1, "vision_km": 80, "municion": 8, "dano_inst": 0, "rearme_h": 24},
+    "corbetas": {"vida": 600, "ataque": 90, "disparos_dia": 4, "alcance_km": 80, "velocidad_kmh": 35, "clase": "mar", "contra": {"mar": 1, "sub": 1}, "preparacion_h": 0.1, "vision_km": 60, "municion": 8, "dano_inst": 0, "rearme_h": 24},
+    "buques_anfibios": {"vida": 2000, "ataque": 60, "disparos_dia": 3, "alcance_km": 20, "velocidad_kmh": 28, "clase": "mar", "contra": {"tierra": 1, "blindado": 0.5, "inst": 0.5}, "preparacion_h": 0.15, "vision_km": 50, "municion": 8, "dano_inst": 100, "rearme_h": 24},
+    "submarinos_nucleares": {"vida": 1500, "ataque": 300, "disparos_dia": 2, "alcance_km": 120, "velocidad_kmh": 40, "clase": "sub", "contra": {"mar": 1, "sub": 1, "inst": 1}, "preparacion_h": 0.1, "vision_km": 40, "municion": 8, "dano_inst": 600, "rearme_h": 24},
+    "submarinos_convencionales": {"vida": 900, "ataque": 200, "disparos_dia": 2, "alcance_km": 30, "velocidad_kmh": 20, "clase": "sub", "contra": {"mar": 1, "sub": 1}, "preparacion_h": 0.1, "vision_km": 30, "municion": 8, "dano_inst": 0, "rearme_h": 24},
+    "cabezas_nucleares": {"vida": 100, "ataque": 100000, "disparos_dia": 1, "alcance_km": 12000, "velocidad_kmh": 24000, "clase": "aire", "contra": {"tierra": 1, "blindado": 1, "mar": 1, "inst": 1}, "radio_km": 10, "un_solo_uso": true, "funcion": "aún no se pueden lanzar desde el juego", "preparacion_h": 0.02, "vision_km": 0, "municion": 1, "dano_inst": 100000}
+  },
+  "instalaciones": {
+    "capital": {"vida_por_millon": 40000, "vida_min": 20000, "nota": "la capital del país: el doble que una ciudad de su tamaño"},
+    "ciudad": {"vida_por_millon": 20000, "vida_min": 1000},
+    "base_aerea_militar": {"vida": 8000, "ataque": 60, "disparos_dia": 6, "alcance_km": 30, "contra": {"aire": 1}, "nota": "defensa antiaérea"},
+    "aeropuerto_internacional": {"vida": 4000},
+    "aeropuerto": {"vida": 1500},
+    "aerodromo": {"vida": 400},
+    "puerto_mayor": {"vida": 5000, "nota": "rango 1-5 de Natural Earth"},
+    "puerto_menor": {"vida": 1500},
+    "central_electrica": {"vida_base": 500, "vida_por_mw": 3, "nuclear_x": 3, "nota": "una nuclear de 1000 MW: (500 + 3000) × 3 = 10 500"}
+  },
+  "economia": {"crecimiento_anual": 0.01, "fondos_iniciales_meses": 1, "nota": "El presupuesto de defensa de cada país crece un 1 % cada año de juego y se ingresa poco a poco en sus fondos; con ellos se compra en la tienda. Fondos iniciales: 1 mes de presupuesto."},
+  "tienda": {
+    "nota": "precio_musd: millones de dólares por unidad; entrega_h: horas de juego hasta que llega a su base; lote: unidades por compra mínima (el personal se recluta de 100 en 100).",
+    "efectivos_activos": {"precio_musd": 0.05, "entrega_h": 6, "lote": 100},
+    "reservistas": {"precio_musd": 0.01, "entrega_h": 6, "lote": 100},
+    "paramilitares": {"precio_musd": 0.02, "entrega_h": 6, "lote": 100},
+    "espias": {"precio_musd": 1, "entrega_h": 12, "lote": 1},
+    "tanques": {"precio_musd": 9, "entrega_h": 12, "lote": 1},
+    "aviones_combate": {"precio_musd": 85, "entrega_h": 24, "lote": 1},
+    "helicopteros_ataque": {"precio_musd": 35, "entrega_h": 24, "lote": 1},
+    "corbetas": {"precio_musd": 350, "entrega_h": 48, "lote": 1},
+    "fragatas": {"precio_musd": 900, "entrega_h": 72, "lote": 1},
+    "destructores": {"precio_musd": 1800, "entrega_h": 96, "lote": 1},
+    "cruceros": {"precio_musd": 2500, "entrega_h": 120, "lote": 1},
+    "buques_anfibios": {"precio_musd": 1500, "entrega_h": 96, "lote": 1},
+    "submarinos_convencionales": {"precio_musd": 600, "entrega_h": 96, "lote": 1},
+    "submarinos_nucleares": {"precio_musd": 3000, "entrega_h": 168, "lote": 1},
+    "portaaviones": {"precio_musd": 4500, "entrega_h": 240, "lote": 1}
+  }
+}
