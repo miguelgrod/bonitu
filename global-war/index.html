@@ -83,12 +83,13 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #fuerzas li label{display:flex;align-items:center;gap:10px;flex:1;min-height:38px;cursor:pointer}
 #fuerzas li label span{flex:1}
 #fuerzas .sw{margin-left:4px;cursor:pointer}
-/* Unidades propias en el mapa: icono sobre un disco con borde azul; globo rojo con el número cuando van agrupadas */
+/* Unidades en el mapa: icono sin disco, con contorno (--c) que lo separa del terreno y marca su estado; bandera de su país
+   abajo a la derecha y globo rojo con el número cuando van agrupadas */
 #unidades{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-.ud{position:absolute;width:34px;height:34px;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;
-  background:radial-gradient(circle,rgba(24,28,38,.78),rgba(24,28,38,.5));box-shadow:0 0 0 1.5px rgba(10,132,255,.95),0 2px 6px rgba(0,0,0,.45)}
-.ud img{width:28px;height:28px;object-fit:contain}
-.ud b{position:absolute;top:-12px;left:50%;transform:translateX(-50%);white-space:nowrap;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ff453a;color:#fff;
+.ud{--c:rgba(255,255,255,.9);position:absolute;width:42px;height:42px;transform:translate(-50%,-50%);display:grid;place-items:center}
+.ud img{width:35px;height:35px;object-fit:contain;filter:brightness(1.55) saturate(1.15) drop-shadow(0 0 .8px var(--c)) drop-shadow(0 0 .8px var(--c)) drop-shadow(0 0 1px var(--c)) drop-shadow(0 1px 3px rgba(0,0,0,.75))}
+.ud .fl{position:absolute;right:-3px;bottom:-1px;font:700 14px/1 var(--font);color:#fff;filter:drop-shadow(0 0 1px rgba(0,0,0,.9))}
+.ud b{position:absolute;top:-15px;left:50%;transform:translateX(-50%);white-space:nowrap;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ff453a;color:#fff;
   font:700 11px/18px var(--font);text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1.5px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.4)}
 .ud b:empty{display:none}
 /* Panel de órdenes: fijo abajo en el centro mientras haya unidades seleccionadas */
@@ -135,16 +136,17 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .radio input::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#64d2ff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .radio b{color:var(--ink);font-variant-numeric:tabular-nums;min-width:62px;text-align:right}
 #ficha .note{margin:9px 2px 0}
-/* Estado de cada icono de unidad: color del aro; seleccionado en amarillo; oculto semitransparente */
-.ud.e-ruta,.ud.e-atacando{box-shadow:0 0 0 2px #ff453a,0 2px 6px rgba(0,0,0,.45)}
-.ud.e-regreso{box-shadow:0 0 0 2px #30d158,0 2px 6px rgba(0,0,0,.45)}
-.ud.e-defensa{box-shadow:0 0 0 2px #64d2ff,0 0 0 5px rgba(100,210,255,.25)}
-.ud.e-mov{box-shadow:0 0 0 2px #ffd60a,0 2px 6px rgba(0,0,0,.45)}
-.ud.e-oculto{opacity:.45;box-shadow:0 0 0 1.5px rgba(255,255,255,.6)}
-.ud.enemigo{box-shadow:0 0 0 2px #ff453a,0 0 10px rgba(255,69,58,.5);background:radial-gradient(circle,rgba(60,18,18,.8),rgba(40,10,10,.55))}
-.ud.sat{box-shadow:0 0 0 2px #64d2ff,0 0 14px rgba(100,210,255,.6);z-index:2}.ud.sat.viaje{opacity:.75}
+/* Estado de cada icono de unidad: color del contorno; seleccionado en amarillo con halo; oculto semitransparente */
+.ud.e-ruta,.ud.e-atacando{--c:#ff9f0a}
+.ud.e-regreso{--c:#30d158}
+.ud.e-defensa{--c:#64d2ff}
+.ud.e-mov{--c:#ffe566}
+.ud.e-oculto{opacity:.45}
+.ud.enemigo{--c:#ff453a}
+.ud.sat{--c:#64d2ff;z-index:2}.ud.sat.viaje{opacity:.75}
 .ud.enemigo b{background:#3a3a3c}
-.ud.sel{box-shadow:0 0 0 3px #ffd60a,0 0 14px rgba(255,214,10,.65)}
+.ud.sel{--c:#ffd60a}
+.ud.sel img{filter:brightness(1.55) saturate(1.15) drop-shadow(0 0 1px var(--c)) drop-shadow(0 0 1.5px var(--c)) drop-shadow(0 0 6px var(--c))}
 #gl.apunta{cursor:crosshair}
 /* Instalaciones dañadas: fuego o cráter con barra de vida */
 .dn{position:absolute;width:30px;transform:translate(-50%,-70%);pointer-events:none}
@@ -183,7 +185,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .fx-p img{width:22px;height:22px;display:block;filter:drop-shadow(0 0 4px rgba(255,200,80,.8))}
 .fx-t{width:4px;height:12px;border-radius:2px;background:linear-gradient(#fff6b0,#ffb020);box-shadow:0 0 6px #ffcc40}
 .fx-e img{width:30px;height:30px;display:block}.fx-e.g img{width:46px;height:46px}
-.ud .hpb{position:absolute;left:3px;right:3px;bottom:-7px;height:4px;border-radius:999px;background:rgba(0,0,0,.6);overflow:hidden;display:block}
+.ud .hpb{position:absolute;left:5px;right:5px;bottom:-7px;height:4px;border-radius:999px;background:rgba(0,0,0,.6);overflow:hidden;display:block}
 .ud .hpb s{display:block;height:100%;text-decoration:none;background:#30d158}
 .ud .hpb.med s{background:#ffd60a}.ud .hpb.mal s{background:#ff453a}
 
@@ -509,6 +511,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=70"></script>
+<script type="module" src="app.js?v=71"></script>
 </body>
 </html>

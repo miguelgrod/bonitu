@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=70';
+const V = 'v=71';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -914,7 +914,7 @@ const COMPACTO0 = new Intl.NumberFormat('es-ES', { notation: 'compact', maximumF
 const corto = c => c >= 1e5 ? COMPACTO0.format(c) : c >= 1e4 ? COMPACTO.format(c) : fmt(c);   // 15 275 → «15,3 mil» en el globo; la ficha da la cifra exacta
 const DOM_DE = Object.fromEntries(Object.entries(DESPLIEGA).flatMap(([d, ks]) => ks.map(k => [k, d])));
 const ICO = Object.fromEntries(ACTIVOS.flatMap(([, l]) => l.map(([k, nom, ico]) => [k, { nom, ico }])));
-const POR_BASE = 25, MAX_BASES = 8, GRUPO = 5, JUNTAR_PX = 46, POR_FILA = 5, PASO = 40, FILA = 48;
+const POR_BASE = 25, MAX_BASES = 8, GRUPO = 5, JUNTAR_PX = 54, POR_FILA = 5, PASO = 48, FILA = 62;
 // Iconos que ocupa un grupo: uno por unidad si son menos de GRUPO, uno con globo si no
 const iconos = g => { let n = 0; for (const c of g.t.values()) n += c < GRUPO ? c : 1; return n; };
 // Iconos de un grupo, en filas de POR_FILA. Cada icono reserva el ancho de su globo (va centrado encima)
@@ -933,7 +933,7 @@ function itemsDe(g) {
 }
 function caja(g, filas = itemsDe(g)) {
   const w = Math.max(...filas.map(f => f.w));
-  return { x0: g.x - w / 2, x1: g.x + w / 2, y0: g.y - 30, y1: g.y + (filas.length - 1) * FILA + 18 };
+  return { x0: g.x - w / 2, x1: g.x + w / 2, y0: g.y - 37, y1: g.y + (filas.length - 1) * FILA + 26 };
 }
 const pisan = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 function bases(sob) {
@@ -1586,7 +1586,8 @@ function pintaSatelites() {   // cada fotograma: en camino avanza hacia el país
   const L = S.jugador ? S.sats || [] : [], t = ahora(), cam = camera.position.clone().normalize();
   L.forEach((s, i) => {
     let el = poolS[i];
-    if (!el) { el = poolS[i] = document.createElement('div'); el.className = 'ud sat'; el.innerHTML = `<img alt="" src="${ICO.satelites_militares.ico}">`; unidadesEl.appendChild(el); }
+    if (!el) { el = poolS[i] = document.createElement('div'); el.className = 'ud sat'; el.innerHTML = `<img alt="" src="${ICO.satelites_militares.ico}"><span class="fl"></span>`; unidadesEl.appendChild(el); }
+    ponBandera(el, S.jugador.pais);
     const z = zonaDe(s.pais), e1 = new THREE.Vector3(0, 1, 0).cross(z.c).normalize(), e2 = z.c.clone().cross(e1);
     const g = t / 36e5 * 2.4 + s.id, a = z.r / RT;   // una vuelta cada ~2,6 h de juego (1 min real); se para en pausa
     let p = z.c.clone().addScaledVector(e1, Math.cos(g) * a).addScaledVector(e2, Math.sin(g) * a).normalize();
@@ -1952,20 +1953,21 @@ function pintaLineas() {
 const unidadesEl = $('unidades'), pool = [], poolD = [], poolE = [];
 function enemigoEl() {
   const el = document.createElement('div'); el.className = 'ud enemigo';
-  el.innerHTML = '<img alt=""><b>?</b><i class="hpb mal"><s></s></i>'; unidadesEl.appendChild(el); return el;
+  el.innerHTML = '<img alt=""><b>?</b><i class="hpb mal"><s></s></i><span class="fl"></span>'; unidadesEl.appendChild(el); return el;
 }
 function enemigoEn(cx, cy) {
-  for (const el of poolE) if (el.style.display !== 'none' && Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy) < 18) return el._en;
+  for (const el of poolE) if (el.style.display !== 'none' && Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy) < 22) return el._en;
   return null;
 }
 function unidadEl() {
   const el = document.createElement('div'); el.className = 'ud';
-  el.innerHTML = '<img alt=""><b></b><i class="hpb"><s></s></i>'; unidadesEl.appendChild(el); return el;
+  el.innerHTML = '<img alt=""><b></b><i class="hpb"><s></s></i><span class="fl"></span>'; unidadesEl.appendChild(el); return el;
 }
 function danoEl() {
   const el = document.createElement('div'); el.className = 'dn';
   el.innerHTML = '<img alt=""><i><s></s></i>'; unidadesEl.appendChild(el); return el;
 }
+const ponBandera = (el, pais) => { if (el._fl !== pais) { el._fl = pais; el.lastChild.textContent = bandera(pais); } };   // país al que pertenece
 function drawUnits(W, H, cam) {
   let used = 0, usedD = 0, usedE = 0;
   const E = ejercito();
@@ -2004,7 +2006,8 @@ function drawUnits(W, H, cam) {
           const el = pool[used] ??= unidadEl(); used++;
           const img = el.firstChild, src = ICO[it.k].ico;
           if (img.getAttribute('src') !== src) img.setAttribute('src', src);
-          el.children[1].textContent = it.badge;   // globo con la cifra (el último hijo es la minibarra de vida)
+          ponBandera(el, E.pais);
+          el.children[1].textContent = it.badge;   // globo con la cifra (después van la minibarra de vida y la bandera)
           // Vehículos en marcha: el icono (morro hacia arriba) gira hacia su rumbo en pantalla
           const mv = it.info.det.find(d => d.ruta?.length && ['ruta', 'mov', 'regreso'].includes(d.estado) && !(d.sale > ahora()));
           let giro = 0;
@@ -2049,7 +2052,7 @@ function drawUnits(W, H, cam) {
         const fila = Math.floor(i / POR_FILA), x = c.x + (i % POR_FILA - (Math.min(POR_FILA, ks.length - fila * POR_FILA) - 1) / 2) * PASO;
         const el = poolE[usedE] ??= enemigoEl(); usedE++;
         if (el.firstChild.getAttribute('src') !== ICO[k].ico) el.firstChild.setAttribute('src', ICO[k].ico);
-        el._en = { pais: c.pais, k };
+        el._en = { pais: c.pais, k }; ponBandera(el, c.pais);
         const pc = salud(c.hp[k], c.hm[k]); el.children[2].style.display = pc < 99.5 ? '' : 'none'; el.children[2].firstChild.style.width = pc + '%';
         el.style.left = x + 'px'; el.style.top = c.y + fila * FILA + 'px'; el.style.display = '';
       }
@@ -2079,7 +2082,7 @@ const SING = { efectivos_activos: 'Efectivo en activo', reservistas: 'Reservista
   submarinos_nucleares: 'Submarino nuclear', submarinos_convencionales: 'Submarino convencional' };
 const nomU = (k, c) => c === 1 ? SING[k] : ICO[k].nom;
 function unidadEn(cx, cy) { // icono bajo el puntero (no captan eventos para no estorbar al arrastre del globo)
-  let best = null, bd = 20;
+  let best = null, bd = 24;
   for (const el of pool) {
     if (el.style.display === 'none' || !el._info) continue;
     const d = Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy);
