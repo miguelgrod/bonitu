@@ -32,6 +32,7 @@
     "central_electrica": {"vida_base": 500, "vida_por_mw": 3, "nuclear_x": 3, "nota": "una nuclear de 1000 MW: (500 + 3000) × 3 = 10 500"}
   },
   "economia": {"crecimiento_anual": 0.01, "fondos_iniciales_meses": 1, "nota": "El presupuesto de defensa de cada país crece un 1 % cada año de juego y se ingresa poco a poco en sus fondos; con ellos se compra en la tienda. Fondos iniciales: 1 mes de presupuesto."},
+  "satelites": {"nota": "Satélites espía: precio_musd, millones de dólares por lanzamiento; lanzamiento_h, horas de juego hasta sobrevolar el país elegido; redirigir_h, horas para pasar a otro país.", "precio_musd": 300, "lanzamiento_h": 6, "redirigir_h": 2},
   "tienda": {
     "nota": "precio_musd: millones de dólares por unidad; entrega_h: horas de juego hasta que llega a su base; lote: unidades por compra mínima (el personal se recluta de 100 en 100).",
     "efectivos_activos": {"precio_musd": 0.05, "entrega_h": 6, "lote": 100},

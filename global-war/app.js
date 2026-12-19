@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=69';
+const V = 'v=70';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -598,7 +598,7 @@ const ACTIVOS = [
   ['Estratégico', [
     ['cabezas_nucleares', 'Cabezas nucleares', M + '35_cabezas_nucleares.svg']]],
 ];
-const activo = (n, k) => k === 'espias' ? espias(n) : n[k] || 0;
+const activo = (n, k) => k === 'espias' ? espias(n) : (n[k] || 0) + (k === 'satelites_militares' && esMio(n.id) ? S.sats?.length || 0 : 0);
 const esMio = id => !!S.jugador && S.jugador.pais === id;
 const CANDADO = '<svg width="11" height="13" viewBox="0 0 11 13" aria-hidden="true"><rect x=".8" y="5.5" width="9.4" height="6.8" rx="1.6" fill="currentColor"/><path d="M2.8 5.6V4a2.7 2.7 0 0 1 5.4 0v1.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 // Lo que tienes de verdad: unidades vivas de tu ejército por tipo, y con cuántas empezaste (para marcar pérdidas y ganancias)
@@ -637,7 +637,7 @@ function militarPanel(n) {
     ${cif('Buques anfibios', vivo('buques_anfibios'))}
     ${cif('Submarinos', vivo('submarinos_nucleares', 'submarinos_convencionales'))}
     ${num('Cabezas nucleares', n.cabezas_nucleares || null)}
-    ${num('Satélites militares', n.satelites_militares || null)}
+    ${num('Satélites militares', activo(n, 'satelites_militares') || null)}
     ${row('Índice de poder provisional', pw + '/100')}
   </dl>
   <div class="meter"><i style="width:${pw}%"></i></div>`;
@@ -666,11 +666,26 @@ function soberaniaPanel(n) {
     : 'En paz contigo. Un país se rinde cuando le destruyen más del 85 % de sus puntos de vida (fuerzas e instalaciones).'}</p>
   ${G?.rendido ? `<div class="acc"><button class="pri" data-conquistar="${n.id}">Conquistar ${esc(n.nombre)}</button></div>` : ''}`;
 }
+// Satélite espía: botón para lanzarlo (o redirigir uno que ya está en órbita) y estado del que sobrevuela este país
+function satelitePanel(n) {
+  if (!S.jugador || esMio(n.id) || S.conquistas?.[n.id]) return '';
+  const s = satDe(n.id), libres = (S.sats || []).filter(x => x.activo && x.pais !== n.id);
+  let h;
+  if (s?.activo) h = `<p class="note">Un satélite tuyo sobrevuela ${esc(n.nombre)}: ves sus instalaciones y sus tropas en directo (qué hay y dónde, no cuántas).</p>
+    <div class="acc"><button class="pri" data-satver="${n.id}">Ver en el mapa</button></div>`;
+  else if (s) h = `<p class="note">Satélite en camino: llega en ${dur(Math.max(0, s.llega - ahora()) / 36e5)}.</p>`;
+  else h = `<p class="note">Con un satélite encima verás todas sus instalaciones y tropas. Tarda ${dur(SAT.lanzamiento_h)} en llegar.</p>
+    <div class="acc"><button class="pri" data-satlanza="${n.id}">Lanzar satélite · ${musd(SAT.precio_musd * 1e6)}</button></div>
+    ${libres.length ? `<div class="acc">${libres.map(x => `<button class="sec" data-satmueve="${x.id}">Traer el de ${esc(SOB.get(x.pais)?.nombre || '')} · ${durJ(SAT.redirigir_h)}</button>`).join('')}</div>` : ''}`;
+  return `<h3>Satélite</h3>${h}`;
+}
 // Botón de cierre del panel: se queda arriba aunque el panel tenga scroll
 const CERRAR = '<button class="cerrar" aria-label="Cerrar panel" title="Cerrar (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>';
 // Cerrar el panel deselecciona el país; vuelve a abrirse al elegir otro
 function cerrarInfo() { S.infoOff = true; $('info').hidden = true; if (S.sel) select(0); }
-$('info').addEventListener('click', e => { if (e.target.closest('.cerrar')) cerrarInfo(); const c = e.target.closest('[data-conquistar]'); if (c) conquistar(c.dataset.conquistar); const h = e.target.closest('[data-hablar]'); if (h) abreDiplo(h.dataset.hablar); });
+$('info').addEventListener('click', e => { if (e.target.closest('.cerrar')) cerrarInfo(); const c = e.target.closest('[data-conquistar]'); if (c) conquistar(c.dataset.conquistar); const h = e.target.closest('[data-hablar]'); if (h) abreDiplo(h.dataset.hablar);
+  const s = e.target.closest('[data-satlanza],[data-satmueve],[data-satver]')?.dataset; if (!s) return;
+  if (s.satlanza) lanzarSatelite(s.satlanza); else if (s.satmueve) moverSatelite(+s.satmueve, S.sel); else verDesdeSatelite(s.satver); });
 function select(iso, focus) {
   S.sel = SOB.has(iso) ? iso : 0; shared.sel.value = GIDX.get(S.sel) || 0; dirty = true;
   const n = SOB.get(S.sel);
@@ -681,6 +696,7 @@ function select(iso, focus) {
   $('info').innerHTML = `${CERRAR}<h2>${esc(n.nombre)}</h2>
   <div class="sub">Capital: ${esc(n.capital)}${terr.length ? ' · con ' + esc(terr.slice(0, 6).join(', ')) + (terr.length > 6 ? ` y ${terr.length - 6} más` : '') : ''}</div>
   ${soberaniaPanel(n)}
+  ${satelitePanel(n)}
   <dl>
     ${num('Población ' + (n.poblacion_anio || ''), n.poblacion_con_territorios || n.poblacion)}
     ${row('PIB ' + (n.pib_anio || ''), n.pib_usd ? fmt(n.pib_usd / 1e9, 0) + ' mil M$' : null)}
@@ -1354,7 +1370,7 @@ let firmaInfo = '';
 function refrescaInfo() {
   if ($('info').hidden || !S.sel || !S.jugador) return;
   const C = esMio(S.sel) ? cuentas() : null;
-  const f = [S.sel, Math.floor(soberania(S.sel) * 1000), C ? Math.floor((S.fondos || 0) / 1e8) : '', !!S.guerra?.[S.sel]?.rendido, S.conquistas?.[S.sel] || '', C ? JSON.stringify(C.hoy) : ''].join('|');
+  const f = [S.sel, Math.floor(soberania(S.sel) * 1000), C ? Math.floor((S.fondos || 0) / 1e8) : '', !!S.guerra?.[S.sel]?.rendido, S.conquistas?.[S.sel] || '', C ? JSON.stringify(C.hoy) : '', firmaSat(S.sel)].join('|');
   if (f === firmaInfo) return;
   const el = $('info'), y = el.scrollTop, prim = !firmaInfo.startsWith(S.sel + '|');
   firmaInfo = f;
@@ -1493,11 +1509,17 @@ function descubre(p, km, guardar = true) {
     const sob = byId.get(idAt(...toUV(q)).o)?.jug; if (sob && sob !== S.jugador?.pais) guarnicion(sob);
   }
 }
+// Descubre países enteros (tierra y aguas)
+function descubrePaises(L) {
+  const P = new Set(L);
+  for (let y = 0; y < NH; y++) for (let x = 0; x < NW; x++) if (P.has(byId.get(idAt((x + .5) / NW, (y + .5) / NH).o)?.jug)) NIEBLA[y * NW + x] = 255;
+  nieblaSucia = true;
+}
 // Al empezar (o recargar): tu país entero (tierra y aguas) + lo que ya habías descubierto + lo que ven tus unidades
 function iniciarNiebla() {
   const sob = S.jugador?.pais; if (!sob) return;
   NIEBLA.fill(0);
-  for (let y = 0; y < NH; y++) for (let x = 0; x < NW; x++) if (byId.get(idAt((x + .5) / NW, (y + .5) / NH).o)?.jug === sob) NIEBLA[y * NW + x] = 255;
+  descubrePaises([sob, ...(S.vistosPais || [])]);   // el tuyo y los que ha sobrevolado un satélite
   for (const [x, y, z, km] of S.vistos || []) descubre(new THREE.Vector3(x, y, z), km, false);
   const E = ejercito();
   for (const g of E.g) { descubre(V3(g.pos), VISION(g.k), false); g._mk = [...g.pos]; }
@@ -1505,6 +1527,79 @@ function iniciarNiebla() {
 }
 // Sube la máscara a la GPU como mucho cada 150 ms
 function subeNiebla(now) { if (nieblaSucia && now - nieblaSubida > 150) { nieblaTex.needsUpdate = true; nieblaSucia = false; nieblaSubida = now; dirty = true; } }
+
+// --- Satélites espía ---
+// Se lanzan desde la ficha de un país (precio y plazos en combate.json, «satelites»). Mientras uno lo sobrevuela, se ven
+// todas sus tropas en directo, sin cantidades (niebla de guerra); sus instalaciones quedan descubiertas para siempre.
+// S.sats = [{ id, pais, de: posición de salida, sale, llega, activo }]. Se puede redirigir a otro país.
+const SAT = COMB.satelites;
+const satDe = pais => (S.sats || []).find(s => s.pais === pais);
+const firmaSat = pais => { const s = satDe(pais); return (S.sats || []).map(x => x.id + x.pais + !!x.activo).join() + (s && !s.activo ? '·' + Math.ceil((s.llega - ahora()) / 9e5) : ''); };
+// Centro y radio (km) de la zona que recorre el satélite: la media de las ciudades principales del país
+const zonaSat = new Map();
+function zonaDe(pais) {
+  let z = zonaSat.get(pais);
+  if (!z) {
+    const B = bases(pais), L = [...B.personal, ...B.tierra, ...B.aire].map(b => toXYZ(b.u, b.v).normalize());
+    const c = L.reduce((s, p) => s.add(p), new THREE.Vector3()); if (!L.length) c.set(0, 1, 0); c.normalize();
+    const n = SOB.get(pais), r = Math.sqrt((n?.area_tierra_km2_oficial || n?.area_tierra_km2_geom || 1e4) / Math.PI);
+    zonaSat.set(pais, z = { c, r: Math.max(25, Math.min(1500, r * .6)) });
+  }
+  return z;
+}
+function enCamino(s, de, horas) { const t = ahora(); Object.assign(s, { de: A3(de), sale: t, llega: t + horas * 36e5, activo: false }); }
+function lanzarSatelite(pais) {
+  const yo = S.jugador?.pais, coste = SAT.precio_musd * 1e6; if (!yo || yo === pais || satDe(pais)) return;
+  if (coste > (S.fondos || 0)) { aviso(`Fondos insuficientes: necesitas ${musd(coste)} y tienes ${musd(S.fondos || 0)}`, 'malo'); return; }
+  S.fondos -= coste;
+  const b = bases(yo).personal[0], s = { id: Math.max(0, ...(S.sats ??= []).map(x => x.id)) + 1, pais };
+  enCamino(s, b ? toXYZ(b.u, b.v).normalize() : zonaDe(yo).c, SAT.lanzamiento_h); S.sats.push(s);
+  aviso(`Satélite lanzado hacia ${SOB.get(pais).nombre}: llega en ${dur(SAT.lanzamiento_h)}`);
+  select(S.sel, false); snap();
+}
+function moverSatelite(id, pais) {
+  const s = (S.sats || []).find(x => x.id === id); if (!s?.activo || satDe(pais) || esMio(pais) || !SOB.has(pais)) return;
+  const antes = SOB.get(s.pais).nombre, de = zonaDe(s.pais).c;
+  s.pais = pais; enCamino(s, de, SAT.redirigir_h); dirty = true;
+  aviso(`El satélite deja ${antes} y va hacia ${SOB.get(pais).nombre}: llega en ${dur(SAT.redirigir_h)}`);
+  select(S.sel, false); snap();
+}
+function verDesdeSatelite(pais) {   // encuadra el país y enciende las capas de instalaciones
+  Object.assign(S, { air: true, port: true, energy: true });
+  $('cAir').checked = $('cPort').checked = $('cEn').checked = true; syncLayers();
+  const f = mainFeat(pais); if (f?.caja) focusBox(f.caja);
+  dirty = true; snap();
+}
+function tickSatelites(t) {
+  for (const s of S.sats || []) {
+    if (s.activo || s.llega > t) continue;
+    s.activo = true; guarnicion(s.pais);
+    if (!(S.vistosPais ??= []).includes(s.pais)) S.vistosPais.push(s.pais);
+    descubrePaises([s.pais]); dirty = true;
+    aviso(`Satélite sobre ${SOB.get(s.pais).nombre}: sus instalaciones y tropas ya son visibles`, 'bueno');
+    if (S.sel === s.pais) select(S.sel, false);
+    snap();
+  }
+}
+const poolS = [];
+function pintaSatelites() {   // cada fotograma: en camino avanza hacia el país; una vez allí, da vueltas sobre él
+  const L = S.jugador ? S.sats || [] : [], t = ahora(), cam = camera.position.clone().normalize();
+  L.forEach((s, i) => {
+    let el = poolS[i];
+    if (!el) { el = poolS[i] = document.createElement('div'); el.className = 'ud sat'; el.innerHTML = `<img alt="" src="${ICO.satelites_militares.ico}">`; unidadesEl.appendChild(el); }
+    const z = zonaDe(s.pais), e1 = new THREE.Vector3(0, 1, 0).cross(z.c).normalize(), e2 = z.c.clone().cross(e1);
+    const g = t / 36e5 * 2.4 + s.id, a = z.r / RT;   // una vuelta cada ~2,6 h de juego (1 min real); se para en pausa
+    let p = z.c.clone().addScaledVector(e1, Math.cos(g) * a).addScaledVector(e2, Math.sin(g) * a).normalize();
+    if (!s.activo) {
+      const de = V3(s.de), k = Math.max(0, Math.min(1, (t - s.sale) / Math.max(1, s.llega - s.sale))), ang = de.angleTo(p), eje = de.clone().cross(p);
+      if (eje.lengthSq() > 1e-12) p = de.applyAxisAngle(eje.normalize(), ang * k);
+    }
+    const vis = p.dot(cam) > .15, v = p.multiplyScalar(R + .3).project(camera);
+    el.style.display = vis ? '' : 'none'; el.classList.toggle('viaje', !s.activo);
+    el.style.left = (v.x + 1) / 2 * innerWidth + 'px'; el.style.top = (1 - v.y) / 2 * innerHeight + 'px';
+  });
+  for (let i = L.length; i < poolS.length; i++) poolS[i].style.display = 'none';
+}
 
 // --- Avisos (combates, llegadas, pérdidas) ---
 function aviso(txt, tipo = '') {
@@ -1565,7 +1660,7 @@ function tickEjercito() {
     const vk = VISION(g.k); if (!vk || g.n <= 0) continue;
     if (!g._mk || angKm(V3(g.pos), V3(g._mk)) > vk / 3) { descubre(V3(g.pos), vk); g._mk = [...g.pos]; }
   }
-  tickEnemigos(E, t, horas);
+  tickEnemigos(E, t, horas); tickSatelites(t);
   if (performance.now() - vigT > 1000) { vigT = performance.now(); vigilaSoberania(); }
   const atac = E.g.filter(g => g.estado === 'atacando' && g.n > 0);
   if (atac.length) batalla(atac, dias, E);
@@ -1612,7 +1707,7 @@ const barraSalud = (hp, max) => { const p = salud(hp, max); return `<span class=
 // - Fuego enemigo: cada guarnición (y cada base aérea con defensa) dispara una vez y reparte su daño entre tus grupos
 //   a su alcance, en proporción al número de unidades de cada uno.
 function batalla(atac, dias, E) {
-  const propio = E.pais, enemigos = new Set(), armadas = new Map(), M = { tiros: 0, ellos: 0, dpsNos: 0, municionDias: 0, fuego: [] };
+  const propio = E.pais, enemigos = new Set(), armadas = new Map(), M = { tiros: 0, ellos: 0, hecho: 0, vistos: new Set(), municionDias: 0, fuego: [] };
   // Refuerzos de países en guerra contigo que están en camino o combatiendo: luchan estén donde estén
   const movil = [];
   for (const pais in S.guerra || {}) for (const e of guarnicion(pais)) if (enMarchaE(e) && e.hp > 0) movil.push(e);
@@ -1656,17 +1751,17 @@ function batalla(atac, dias, E) {
     if (c.contra.inst > 0) for (const i of g._cerca) if (vidaInst(i) > 0 && !rendido(i.sob)) { const d = angKm(p, i.pos); if (d <= alc) blancos.push({ i, f: c.contra.inst, d, pri: i.arma?.contra[c.clase] > 0 ? 0 : 2 }); }
     blancos.sort((a, b) => a.pri - b.pri || a.d - b.d);
     // vida enemiga al alcance (para la barra de batalla) y un disparo visual hacia el primer blanco
-    for (const b of blancos) M.ellos += b.e ? b.e.hp : vidaInst(b.i);
+    // (cada blanco cuenta una sola vez aunque lo tengan a tiro varios grupos)
+    for (const b of blancos) { const q = b.e || b.i.id; if (!M.vistos.has(q)) { M.vistos.add(q); M.ellos += b.e ? b.e.hp : vidaInst(b.i); } }
     if (blancos[0]) M.fuego.push([g.pos, blancos[0].e ? blancos[0].e.pos : A3(blancos[0].i.pos), c, blancos[0].e ? CU[blancos[0].e.k].clase : 'inst', !blancos[0].e]);
-    M.dpsNos += g.n * c.ataque * c.disparos_dia;
     if (g.mun != null) M.municionDias = Math.max(M.municionDias, g.mun / Math.max(1, g.n * c.disparos_dia)); else M.municionDias = Infinity;
     for (const b of blancos) {
       if (dano <= 0) break;
-      if (b.e) { const e = b.e, d = Math.min(dano * b.f, e.hp), n0 = e.n; e.hp -= d; e.ult = ahora(); dano -= d / b.f; e.n = Math.max(0, Math.ceil(e.hp / CU[e.k].vida)); anotaBaja(e.pais, e.k, n0 - e.n); continue; }
+      if (b.e) { const e = b.e, d = Math.min(dano * b.f, e.hp), n0 = e.n; e.hp -= d; M.hecho += d; e.ult = ahora(); dano -= d / b.f; e.n = Math.max(0, Math.ceil(e.hp / CU[e.k].vida)); anotaBaja(e.pais, e.k, n0 - e.n); continue; }
       // contra instalaciones cuenta el poder destructivo de cada misil o proyectil (dano_inst), no el ataque
       const i = b.i; S.danos ??= {}; if (!c.dano_inst) continue;
       const r = S.danos[i.id] ??= { hp: i.max, max: i.max, pos: A3(i.pos), nombre: i.nombre, tipo: i.tipo };
-      const disp = dano / c.ataque, d = Math.min(disp * c.dano_inst, r.hp); r.hp -= d; r.ult = ahora(); dano -= d / c.dano_inst * c.ataque; dirty = true;
+      const disp = dano / c.ataque, d = Math.min(disp * c.dano_inst, r.hp); r.hp -= d; M.hecho += d; r.ult = ahora(); dano -= d / c.dano_inst * c.ataque; dirty = true;
       if (r.hp <= 0) { const t = `${i.tipo} ${i.nombre} ${/^(Aeropuerto|Aeródromo|Puerto)/.test(i.tipo) ? 'destruido' : 'destruida'}`; aviso(t, 'bueno'); anotaLog(i.sob, t); }
     }
     M.tiros += tiros0 - Math.max(0, dano) / c.ataque;
@@ -1690,10 +1785,12 @@ function batalla(atac, dias, E) {
   }
 }
 
-// --- Modo batalla: cámara lenta (≥ 1 minuto real), barra de batalla y efectos visuales ---
-// Al detectar un enfrentamiento se estima su duración en tiempo de juego (lo que tarda un bando en caer o en quedarse
-// sin munición) y se ralentiza el reloj para que dure al menos BAT_MIN ms reales. Al acabar, el reloj vuelve a su ritmo.
-const BAT_MIN = 60000;
+// --- Modo batalla: dura ~1 minuto real, con barra de batalla y efectos visuales ---
+// Al detectar un enfrentamiento se estima lo que le queda en tiempo de juego (lo que tarda un bando en caer o en quedarse
+// sin munición, según el daño que se está haciendo) y se ajusta el reloj para que dure unos BAT_MS ms reales: cámara lenta
+// si iba a ser más corto y rápida si iba a ser más largo. Al acabar, el reloj vuelve a su ritmo.
+const BAT_MS = 60000, BAT_COLA = 8000;        // duración objetivo; si se pasa, lo que quede se resuelve en ~BAT_COLA
+const BAT_LENTA = 300, BAT_RAPIDA = 60;       // topes de la cámara lenta y de la rápida (veces el ritmo normal)
 const BAT = { on: false, ini: 0, ult: 0, nom: '', nos0: 0, ellos0: 0, nos: 0, ellos: 0, k: 0, prev: 0, sinMun: false, refr: 0 }; // k: ritmo en batalla (se fija al empezar)
 function modoBatalla(atac, M, recibido, dias) {
   const now = performance.now();
@@ -1707,11 +1804,12 @@ function modoBatalla(atac, M, recibido, dias) {
   BAT.ult = now; BAT.nos = nos; BAT.ellos = M.ellos; BAT.ellos0 = Math.max(BAT.ellos0, M.ellos); BAT.nos0 = Math.max(BAT.nos0, nosMax); BAT.sinMun = M.municionDias < .01;
   // Duración restante estimada (días de juego): caer nosotros, caer ellos o agotar la munición
   const dpsEllos = dias > 0 ? recibido / dias : 0;
-  const resta = Math.min(M.dpsNos > 0 ? M.ellos / M.dpsNos : 3, dpsEllos > 0 ? nos / dpsEllos : 3, M.municionDias, 3);
-  // Mientras no haya pasado el minuto, la duración restante debe ocupar el tiempo real que falta; pasado el minuto,
-  // el reloj vuelve a su ritmo normal para que la batalla se resuelva. La cámara lenta nunca pasa de ×300.
-  const falta = BAT_MIN - (now - BAT.ini);
-  const kObj = falta > 0 ? Math.min(K_T, Math.max(K_T / 300, resta * 864e5 / falta)) : K_T;
+  const dpsNos = dias > 0 ? M.hecho / dias : 0;
+  const resta = Math.min(dpsNos > 0 ? M.ellos / dpsNos : 30, dpsEllos > 0 ? nos / dpsEllos : 30, M.municionDias, 30);
+  // Lo que queda de batalla debe ocupar el tiempo real que falta. Pasado el minuto (p. ej. si llegan refuerzos) ya no hay
+  // cámara lenta: el reloj va a su ritmo o más deprisa, para que se resuelva pronto.
+  const falta = BAT_MS - (now - BAT.ini);
+  const kObj = Math.min(K_T * BAT_RAPIDA, Math.max(falta > 0 ? K_T / BAT_LENTA : K_T, resta * 864e5 / Math.max(falta, BAT_COLA)));
   BAT.k = BAT.k * .8 + kObj * .2; ritmo(BAT.k);
   // Efectos: unos pocos proyectiles por segundo real por cada línea de fuego
   const dtR = Math.min(.1, (now - BAT.prev) / 1000); BAT.prev = now;
@@ -1756,7 +1854,11 @@ function finBatalla() {
   aviso(`${res[0]} en ${BAT.nom}`, res[1]);
   setTimeout(() => { if (!BAT.on) $('batalla').hidden = true; }, 15000);   // tiempo para leer el registro de bajas
 }
+// Con la pestaña oculta no se dibuja, pero el reloj sigue: que no corra a cámara rápida sin nadie mirando
+document.addEventListener('visibilitychange', () => { if (document.hidden && BAT.on && BAT.k > K_T) { BAT.k = K_T; ritmo(K_T); } });
 function pintaBatalla(now) {
+  if (BAT.on && TJ?.pausa) { const d = now - (BAT.pinta || now); BAT.ini += d; BAT.ult += d; }   // la pausa no cuenta
+  BAT.pinta = now;
   if (BAT.on && now - BAT.ult > 1800) finBatalla();     // sin disparos ni daños: se acabó
   if (!BAT.on) return;
   if (now - bajasT > 900) { bajasT = now; vuelcaBajas(); }
@@ -1770,8 +1872,8 @@ function pintaBatalla(now) {
     $('batSobF').hidden = false; $('batSobN').textContent = 'Soberanía ' + bandera(BAT.pais);
     $('batSob').style.width = sb + '%'; $('batSobP').textContent = Math.floor(sb) + ' %';
   }
-  $('batProg').style.width = Math.min(100, Math.max(100 - Math.min(nos, ellos), dur / (BAT_MIN / 1000) * 100)) + '%';
-  $('batRit').textContent = `${K_T / BAT.k < 1.05 ? 'Ritmo normal' : `Cámara lenta ×${fmt(K_T / BAT.k)}`} · ${Math.floor(dur)} s`;
+  $('batProg').style.width = Math.min(100, Math.max(100 - Math.min(nos, ellos), dur / (BAT_MS / 1000) * 100)) + '%';
+  $('batRit').textContent = `${BAT.k > K_T * 1.05 ? `Cámara rápida ×${fmt(BAT.k / K_T, 1)}` : K_T / BAT.k < 1.05 ? 'Ritmo normal' : `Cámara lenta ×${fmt(K_T / BAT.k)}`} · ${Math.floor(dur)} s`;
 }
 $('batIr').onclick = () => { const g = (S.ejercito?.g || []).find(g => g.estado === 'atacando'); if (g) { const [lon, lat] = uvToLonLat(...toUV(V3(g.pos))); animateTo({ lon, lat, zoom: Math.max(S.zoom, 6) }); } };
 
@@ -1929,10 +2031,10 @@ function drawUnits(W, H, cam) {
     }
     // Tropas enemigas a la vista de alguna unidad tuya: se ve qué hay, no cuántos (eso requiere espionaje)
     const ojos = E.g.filter(g => g.n > 0 && VISION(g.k) > 0).map(g => [V3(g.pos), VISION(g.k)]);
-    const vistos = [];
+    const vistos = [], sat = new Set((S.sats || []).filter(s => s.activo).map(s => s.pais));   // o bajo un satélite: todas las de ese país
     for (const [pais, L] of Object.entries(S.enemigos || {})) for (const e of L) {
       if (e.hp <= 0) continue; const pe = V3(e.pos);
-      if (!ojos.some(([p, km]) => angKm(p, pe) <= km)) continue;
+      if (!sat.has(pais) && !ojos.some(([p, km]) => angKm(p, pe) <= km)) continue;
       const w = pe.clone().multiplyScalar(R + .3);
       if (w.x * cam.x + w.y * cam.y + w.z * cam.z < .15 * R) continue;
       const v = w.project(camera), x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
@@ -1942,13 +2044,14 @@ function drawUnits(W, H, cam) {
       c.ks.add(e.k); c.hp[e.k] = (c.hp[e.k] || 0) + e.hp; c.hm[e.k] = (c.hm[e.k] || 0) + (e.nMax || e.n) * CU[e.k].vida;
     }
     for (const c of vistos) {
-      const ks = [...c.ks]; let x = c.x - (ks.length - 1) * PASO / 2;
-      for (const k of ks) {
+      const ks = [...c.ks];
+      for (const [i, k] of ks.entries()) {   // en filas de POR_FILA, como las tuyas
+        const fila = Math.floor(i / POR_FILA), x = c.x + (i % POR_FILA - (Math.min(POR_FILA, ks.length - fila * POR_FILA) - 1) / 2) * PASO;
         const el = poolE[usedE] ??= enemigoEl(); usedE++;
         if (el.firstChild.getAttribute('src') !== ICO[k].ico) el.firstChild.setAttribute('src', ICO[k].ico);
         el._en = { pais: c.pais, k };
         const pc = salud(c.hp[k], c.hm[k]); el.children[2].style.display = pc < 99.5 ? '' : 'none'; el.children[2].firstChild.style.width = pc + '%';
-        el.style.left = x + 'px'; el.style.top = c.y + 'px'; el.style.display = ''; x += PASO;
+        el.style.left = x + 'px'; el.style.top = c.y + fila * FILA + 'px'; el.style.display = '';
       }
     }
     // Instalaciones dañadas o destruidas: fuego o cráter y barra de vida
@@ -2259,7 +2362,7 @@ function confirmar() {
   const nom = $('pNom').value.trim().slice(0, 24); if (!nom || !SOB.has(S.sel)) return;
   S.jugador = { nombre: nom, pais: S.sel };
   try { localStorage.setItem('gw.nombre', nom); } catch {}
-  iniciarTiempo(null); S.vistos = []; S.enemigos = {}; S.danos = {}; S.ejercito = null; S.guerra = {}; S.conquistas = {}; S.milMax = {}; S.derrota = false; S.fondos = null; S.pedidos = []; S.diplo = {}; S.diploSel = null;
+  iniciarTiempo(null); S.vistos = []; S.enemigos = {}; S.danos = {}; S.ejercito = null; S.guerra = {}; S.conquistas = {}; S.milMax = {}; S.derrota = false; S.fondos = null; S.pedidos = []; S.sats = []; S.vistosPais = []; S.diplo = {}; S.diploSel = null;
   aplicaConquistas(); iniciarNiebla(); S.diploIni = false; iniciarDiplomacia();
   pintaYo(); modoPartida('fin'); select(S.sel, true); dirty = true;
 }
@@ -2323,7 +2426,7 @@ function pintaReloj(forzar) {
   $('relojBox').classList.toggle('pausado', TJ.pausa);
   const lento = (TJ.k || K_T) < K_T * .98;
   $('relojBox').classList.toggle('lento', lento);
-  $('fechaBtn').title = lento ? `Cámara lenta por la batalla: ×${fmt(K_T / TJ.k)} más despacio` : 'Calendario';
+  $('fechaBtn').title = lento ? `Cámara lenta por la batalla: ×${fmt(K_T / TJ.k)} más despacio` : TJ.k > K_T * 1.05 ? `Cámara rápida por la batalla: ×${fmt(TJ.k / K_T, 1)}` : 'Calendario';
   // Con el calendario abierto, se repinta al cambiar de día
   const dia = diaDe(t);
   if (dia !== relojDia) { relojDia = dia; if (!$('cal').hidden) pintaCal(); }
@@ -2787,7 +2890,7 @@ function start(d) {
   pintaYo(); modoPartida(S.jugador ? 'fin' : 'inicio');
   let last = 0;
   renderer.setAnimationLoop(now => {
-    if (anim) anim(now); inercia(now); tickEjercito(); subeNiebla(now); pintaBatalla(now); pintaEfectos(now);
+    if (anim) anim(now); inercia(now); tickEjercito(); subeNiebla(now); pintaBatalla(now); pintaEfectos(now); pintaSatelites();
     if (dirty || now - last > 250) { updateTiles(); last = now; }
     renderer.render(scene, camera);
     if (dirty) { drawLabels(); dirty = false; }

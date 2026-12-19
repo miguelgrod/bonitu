@@ -142,6 +142,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .ud.e-mov{box-shadow:0 0 0 2px #ffd60a,0 2px 6px rgba(0,0,0,.45)}
 .ud.e-oculto{opacity:.45;box-shadow:0 0 0 1.5px rgba(255,255,255,.6)}
 .ud.enemigo{box-shadow:0 0 0 2px #ff453a,0 0 10px rgba(255,69,58,.5);background:radial-gradient(circle,rgba(60,18,18,.8),rgba(40,10,10,.55))}
+.ud.sat{box-shadow:0 0 0 2px #64d2ff,0 0 14px rgba(100,210,255,.6);z-index:2}.ud.sat.viaje{opacity:.75}
 .ud.enemigo b{background:#3a3a3c}
 .ud.sel{box-shadow:0 0 0 3px #ffd60a,0 0 14px rgba(255,214,10,.65)}
 #gl.apunta{cursor:crosshair}
@@ -197,7 +198,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .clasif-tag{display:inline-flex;align-items:center;gap:5px;margin-left:6px;padding:2px 8px;border-radius:999px;background:rgba(255,69,58,.18);color:#ff8a80;letter-spacing:.04em}
 #info dl.clasif dd{display:flex;justify-content:flex-end;align-items:center}
 .tachado{display:block;height:11px;border-radius:3px;background:repeating-linear-gradient(135deg,rgba(255,255,255,.28) 0 4px,rgba(255,255,255,.14) 4px 8px)}
-#info .acc{margin-top:10px}
+#info .acc{margin-top:10px}#info .acc+dl{margin-top:12px}
 #info .acc button:disabled{opacity:.55;cursor:default}
 #capas label{flex-direction:row-reverse;justify-content:space-between;border-radius:12px;padding:0 6px 0 10px}
 #capas label:hover{background:var(--glass)}
@@ -508,6 +509,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=69"></script>
+<script type="module" src="app.js?v=70"></script>
 </body>
 </html>
