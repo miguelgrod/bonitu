@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { crearMotor } from './diplomacia.js?v=68';   // motor diplomático sin conexión (sube su ?v= junto con V)
+import { crearMotor } from './diplomacia.js?v=69';   // motor diplomático sin conexión (sube su ?v= junto con V)
 
 // ---------- Constantes ----------
 const R = 100;                     // radio del globo (100 unidades = 6371 km)
@@ -10,8 +10,9 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=68';
+const V = 'v=69';
 const $ = id => document.getElementById(id);
+const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 0) => n == null ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d });
 const deg = THREE.MathUtils.degToRad;
@@ -675,7 +676,7 @@ function select(iso, focus) {
   const n = SOB.get(S.sel);
   if (n) S.infoOff = false;
   $('info').hidden = !!S.infoOff;
-  if (!n) { $('info').innerHTML = `${CERRAR}<h2>Elige un país</h2><div class="sub">Pulsa el nombre de un país en el globo o búscalo arriba. Arrastra para girarlo y usa la rueda para acercar.</div><p class="note">${SRC}</p>`; partidaSync(); snap(); return; }
+  if (!n) { $('info').innerHTML = `${CERRAR}<h2>Elige un país</h2><div class="sub">Pulsa el nombre de un país en el globo o búscalo arriba. Arrastra para girarlo y ${MOVIL.matches ? 'pellizca' : 'usa la rueda'} para acercar.</div><p class="note">${SRC}</p>`; partidaSync(); snap(); return; }
   const terr = PAISES.filter(p => p.jug === n.id && p.iso !== n.id).map(p => p.nombre);
   $('info').innerHTML = `${CERRAR}<h2>${esc(n.nombre)}</h2>
   <div class="sub">Capital: ${esc(n.capital)}${terr.length ? ' · con ' + esc(terr.slice(0, 6).join(', ')) + (terr.length > 6 ? ` y ${terr.length - 6} más` : '') : ''}</div>
@@ -852,7 +853,14 @@ function click(e) {
 }
 
 // Controles
-const setView = v => { S.view = v; shared.mode.value = v === 'pol' ? 0 : 1; $('vPol').setAttribute('aria-pressed', v === 'pol'); $('vRel').setAttribute('aria-pressed', v === 'rel'); applyCam(); };
+const setView = v => { S.view = v; shared.mode.value = v === 'pol' ? 0 : 1; $('vPol').setAttribute('aria-pressed', v === 'pol'); $('vRel').setAttribute('aria-pressed', v === 'rel'); pintaVista(); applyCam(); };
+// Móvil: un solo botón con el icono y el nombre de la vista actual; al pulsarlo pasa a la otra
+function pintaVista() {
+  const pol = S.view === 'pol', b = $('vistaBtn');
+  for (const i of b.querySelectorAll('[data-vista]')) i.style.display = i.dataset.vista === S.view ? '' : 'none';
+  $('vistaTxt').textContent = pol ? 'Política' : 'Relieve';
+  b.setAttribute('aria-label', pol ? 'Vista política: cambiar a relieve' : 'Vista de relieve: cambiar a política');
+}
 $('vPol').onclick = () => setView('pol'); $('vRel').onclick = () => setView('rel');
 const layers = { cRoads: 'roads', cRiv: 'riv', cAir: 'air', cPort: 'port', cEn: 'energy', cSky: 'skyOn', cLab: 'labels', cCity: 'cities' };
 function syncLayers() { for (const [id, k] of Object.entries(layers)) S[k] = $(id).checked; $('leg').hidden = !S.energy; shared.sky.value = S.skyOn ? 1 : 0; applyCam(); }
@@ -2184,7 +2192,7 @@ $('z').max = Math.log(ZMAX).toFixed(3);
 $('z').oninput = e => { parar(); S.zoom = Math.exp(+e.target.value); applyCam(); };
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') return;
-  if (e.key === 'Escape') { if (instId) cerrarInst(); else if (apuntando) { apuntar(false); pintaOrdenes(); } else if (SEL.size) { SEL.clear(); pintaOrdenes(); dirty = true; } else if (menuAbierto()) menu(null); else if (modo !== 'inicio' && !$('info').hidden) cerrarInfo(); return; }
+  if (e.key === 'Escape') { if (instId) cerrarInst(); else if (apuntando) { apuntar(false); pintaOrdenes(); } else if (SEL.size) { SEL.clear(); pintaOrdenes(); dirty = true; } else if ($('buscaBox').classList.contains('abierto')) buscador(false); else if (menuAbierto()) menu(null); else if (modo !== 'inicio' && !$('info').hidden) cerrarInfo(); return; }
   const st = 8 / S.zoom;
   if (e.key === '+') S.zoom *= 1.25; else if (e.key === '-') S.zoom /= 1.25;
   else if (e.key === 'ArrowLeft') S.lon -= st; else if (e.key === 'ArrowRight') S.lon += st;
@@ -2219,6 +2227,7 @@ function modoPartida(m) {
   PT.className = 'box mov ' + m; colocar(PT);
   m === 'inicio' ? PT.setAttribute('aria-modal', 'true') : PT.removeAttribute('aria-modal');
   $('ptit').textContent = m === 'mapa' ? 'Elige tu país' : 'Nueva partida';
+  document.body.classList.toggle('en-partida', m === 'fin' && !!S.jugador);
   $('yoBox').hidden = m !== 'fin' || !S.jugador;
   $('relojBox').hidden = m !== 'fin' || !TJ;
   $('opsBox').hidden = m !== 'fin' || !S.jugador;
@@ -2257,6 +2266,7 @@ function confirmar() {
 function pintaYo() {
   const j = S.jugador, n = j && SOB.get(j.pais); if (!n) return;
   $('yo').innerHTML = `<span class="mute">Comandante</span>${esc(j.nombre)} · <b>${esc(n.nombre)}</b>`;
+  $('paisFl').textContent = bandera(j.pais);
 }
 // En pantallas estrechas la tarjeta va bajo la barra superior, cuya altura varía
 function posPartida() { document.documentElement.style.setProperty('--barH', document.querySelector('.bar').getBoundingClientRect().bottom + 10 + 'px'); }
@@ -2284,6 +2294,7 @@ const ANO_MS = 365.2425 * 864e5, K_T = 3600 / SEG_POR_HORA;   // ms de juego por
 const HORAS_POR_ANO = ANO_MS / K_T / 3600e3;              // horas reales que dura un año de juego (≈ 58,4)
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const FECHA = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const FECHA_M = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC' });   // móvil: dd/mm/aa
 let TJ = null, tAncla = 0, calY = 0, calM = 0;            // TJ = { t: fecha de juego en el ancla, inicio, pausa }
 function ahora() { return !TJ ? 0 : TJ.pausa ? TJ.t : TJ.t + (performance.now() - tAncla) * (TJ.k || K_T); }
 // Cambia el ritmo del reloj (ms de juego por ms real) sin saltos; K_T es el normal
@@ -2302,7 +2313,7 @@ const diaDe = t => Math.floor(t / 864e5);
 let relojTxt = '', relojDia = -1;
 function pintaReloj(forzar) {
   if (!TJ) return;
-  const t = ahora(), d = new Date(t), txt = `${FECHA.format(d)} · ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  const t = ahora(), d = new Date(t), txt = `${(MOVIL.matches ? FECHA_M : FECHA).format(d)} · ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
   if (txt !== relojTxt || forzar) { relojTxt = txt; $('fechaTxt').textContent = txt; }
   $('pausa').innerHTML = TJ.pausa
     ? '<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M1.5 1.2v11.6L11 7z" fill="currentColor"/></svg>'
@@ -2733,12 +2744,41 @@ for (const id of MOVIBLES) roPaneles.observe($(id));
 addEventListener('resize', () => { for (const id of MOVIBLES) if ($(id).dataset.movido) colocar($(id)); });
 for (const id of MOVIBLES) if (id !== 'partida') colocar($(id));
 
+// ---------- Móvil: barra de iconos inferior ----------
+// Los botones son los mismos que en el escritorio: se cambian de sitio al entrar o salir del tamaño móvil (misma condición que en el CSS)
+const SITIOS = [['tiendaBtn', 'supM', 'lupaBtn'], ['mapaBtn', 'navM', 'paisBtn'], ['milBtn', 'navM', 'paisBtn'], ['diploBtn', 'navM', 'paisBtn']].map(([id, dest, antes]) => {
+  const el = $(id).closest('.menu') || $(id), marca = document.createComment(id); el.before(marca); return { el, marca, dest, antes };
+});
+function acomoda() {
+  menu(null); buscador(false);
+  for (const { el, marca, dest, antes } of SITIOS) MOVIL.matches ? $(dest).insertBefore(el, $(antes)) : marca.after(el);
+  pintaReloj(true); posPartida();
+}
+function buscador(abre) { $('buscaBox').classList.toggle('abierto', abre); $('lupaBtn').setAttribute('aria-expanded', abre); if (abre) { menu(null); $('tienda').hidden = $('diplo').hidden = true; $('q').focus(); } }
+$('lupaBtn').onclick = () => buscador(!$('buscaBox').classList.contains('abierto'));
+$('buscaX').onclick = () => buscador(false);
+for (const id of ['q', 'reg']) $(id).addEventListener('change', () => buscador(false));
+addEventListener('pointerdown', e => { if (!e.target.closest('#buscaBox,#lupaBtn')) buscador(false); });
+$('vistaBtn').onclick = () => setView(S.view === 'pol' ? 'rel' : 'pol');
+$('paisBtn').onclick = () => { if (!S.jugador) return; $('tienda').hidden = $('diplo').hidden = true; S.infoOff = false; select(S.jugador.pais, true); };
+// En móvil los paneles comparten sitio: al abrir uno se cierran los demás, y su botón queda marcado
+const PANELES = { tienda: 'tiendaBtn', diplo: 'diploBtn', capas: 'mapaBtn', fuerzas: 'milBtn', cal: 'fechaBtn' };
+const obsPaneles = new MutationObserver(ms => {
+  const ult = ms.filter(m => m.oldValue !== null && !m.target.hidden).pop()?.target;
+  for (const [p, b] of Object.entries(PANELES)) {
+    if (MOVIL.matches && ult && $(p) !== ult && !$(p).hidden) $(p).hidden = true;
+    $(b).setAttribute('aria-expanded', !$(p).hidden);
+  }
+});
+for (const p in PANELES) obsPaneles.observe($(p), { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
+MOVIL.addEventListener('change', acomoda);
+
 // ---------- Estado conservado entre versiones ----------
 function snap() { window.claude?.hot?.snapshot?.(() => ({ ...S, tiempo: TJ && { ...TJ, t: ahora() } })); }
 function start(d) {
   Object.assign(S, d || {}); if (typeof S.sel !== 'string') S.sel = 0;
   $('cRoads').checked = S.roads; $('cEn').checked = !!S.energy; $('cRiv').checked = S.riv; $('cAir').checked = S.air; $('cPort').checked = S.port; $('cSky').checked = S.skyOn; $('cLab').checked = S.labels; $('cCity').checked = !!S.cities;
-  setView(S.view); syncLayers(); resize(); select(S.sel, false);
+  acomoda(); setView(S.view); syncLayers(); resize(); select(S.sel, false);
   $('load').remove();
   // La partida empieza pidiendo nombre y país, salvo que ya haya una en curso (recarga del artefacto)
   if (!SOB.has(S.jugador?.pais)) S.jugador = null;

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Global War</title>
 <meta name="claude:search" content="Global War: globo terráqueo en 3D para un juego de estrategia de conquista mundial. Se gira arrastrando y se acerca hasta 20x sobre continentes o países, con vista política o de relieve y capas de carreteras, ríos, aeropuertos, puertos, aguas territoriales, zonas económicas y espacio aéreo. Al pulsar un país muestra población, economía y capacidad militar.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -359,6 +359,55 @@ body.arrastrando .mov{transition:none;animation:none}
 #yo .mute{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-right:6px}
 #yo b{font-weight:700}
 @media(max-width:700px){.layers{font-size:13px}input[type=search]{width:140px}.zoom input[type=range]{width:110px}#info{max-height:38vh;bottom:72px}}
+/* Solo en móvil: botones que no existen en el escritorio */
+#navM,#supM,#buscaBox .cerrar{display:none}
+/* ---------- Móvil: barra de iconos abajo, reloj arriba a la izquierda, tienda y buscador arriba a la derecha ----------
+   La misma condición está en app.js (MOVIL), que mueve los botones de sitio. */
+@media(max-width:700px),(max-height:500px) and (pointer:coarse){
+  :root{--sab:env(safe-area-inset-bottom,0px);--navH:calc(76px + var(--sab))}
+  .zoom,#yoBox,.vista,#opsBox,.en-partida #titBox,.flecha{display:none!important}
+  .bar{top:calc(10px + env(safe-area-inset-top,0px));left:10px;right:10px;flex-wrap:nowrap;gap:8px;z-index:4}
+  body:not(.en-partida):has(#velo[hidden]) .bar{z-index:7}   /* al elegir país, el buscador se abre por encima de la tarjeta */
+  .bar .box{padding:3px}
+  #titBox h1{padding:12px 14px;font-size:18px}
+  #supM{display:flex;margin-left:auto}
+  #supM button,#pausa.ico{width:44px;height:44px;padding:0;display:grid;place-items:center}
+  #supM svg{width:21px;height:21px}
+  #supM button span,body:not(.en-partida) #tiendaBtn{display:none!important}
+  #fechaBtn{min-height:44px;padding:0 12px 0 6px}
+  #fechaTxt{min-width:0;white-space:nowrap}
+  #buscaBox{display:none;position:fixed;z-index:4;top:var(--barH,70px);left:10px;right:10px;padding:8px;gap:8px;flex-wrap:wrap;
+    background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.8)}
+  #buscaBox.abierto{display:flex}
+  #buscaBox input{order:-1;flex:1 1 60%}#buscaBox select{flex:1 1 100%}
+  #buscaBox .cerrar{display:grid;position:static;float:none;margin:0;width:44px;height:44px;order:-1;flex:none}
+  input[type=search],input[type=text],#buscaBox select{font-size:16px!important;min-height:44px}
+  /* El cristal va en ::before: con backdrop-filter en la propia barra, los desplegables de dentro no podrían fijarse a la ventana */
+  #navM{position:fixed;z-index:4;display:flex;left:10px;right:10px;bottom:calc(10px + var(--sab));max-width:480px;margin:0 auto;padding:4px;touch-action:manipulation}
+  #navM::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:24px;border:1px solid rgba(255,255,255,.14);
+    background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.5);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 10px 30px rgba(0,0,0,.35)}
+  #navM .menu{position:static;display:flex;flex:1 1 0}
+  #navM .menu>.box.seg{display:contents}
+  #navM .nb,#navM .menu .seg button,#navM #diploBtn{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    min-height:50px;padding:0 2px;border-radius:20px;font:590 11px/1 var(--font);letter-spacing:-.01em;white-space:nowrap}
+  body:not(.en-partida) #navM :is(#diploBtn,#paisBtn){display:none}
+  #navM button svg{width:22px;height:22px;flex:none}
+  #paisFl{font-size:21px;line-height:22px}
+  :is(#navM,#supM) button[aria-expanded=true]{background:rgba(255,255,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+  /* Paneles entre la barra de arriba y la de abajo */
+  #capas,#fuerzas{position:fixed;top:auto;left:10px;bottom:calc(var(--navH) + 4px);width:calc(100vw - 20px);max-width:480px;
+    max-height:calc(100vh - var(--barH,70px) - var(--navH) - 8px);max-height:calc(100dvh - var(--barH,70px) - var(--navH) - 8px);overflow:auto;
+    background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.8)}
+  #capas:not([hidden]){display:grid;grid-template-columns:1fr 1fr}
+  #capas label{min-height:44px}
+  #cal{position:fixed;top:var(--barH,70px);left:10px;background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.8);
+    max-height:calc(100vh - var(--barH,70px) - var(--navH));overflow:auto}
+  .panel-d{left:10px;right:10px;width:calc(100vw - 20px);max-width:480px;max-height:calc(100vh - var(--barH,70px) - var(--navH) - 4px);max-height:calc(100dvh - var(--barH,70px) - var(--navH) - 4px)}
+  #info{left:10px;right:10px;bottom:calc(var(--navH) + 4px);width:calc(100vw - 20px);max-width:480px;max-height:38vh}
+  #ficha{bottom:calc(var(--navH) + 4px);width:calc(100vw - 20px);max-width:480px}
+  #leg{left:10px;bottom:calc(var(--navH) + 4px)}
+}
 </style>
 </head>
 <body>
@@ -382,7 +431,7 @@ body.arrastrando .mov{transition:none;animation:none}
 <div id="tienda" class="box panel-d" role="dialog" aria-label="Tienda militar" hidden></div>
 <div id="diplo" class="box panel-d" role="dialog" aria-label="Diplomacia" hidden></div>
 <div class="bar">
-  <div class="box"><h1>Global War</h1></div>
+  <div class="box" id="titBox"><h1>Global War</h1></div>
   <div class="box" id="yoBox" hidden><button id="yo" title="Ir a tu país"></button></div>
   <div class="menu" id="relojBox" hidden>
     <div class="box seg"><button id="pausa" class="ico"></button><button id="fechaBtn" aria-expanded="false" aria-controls="cal" title="Calendario">
@@ -390,7 +439,7 @@ body.arrastrando .mov{transition:none;animation:none}
       <span id="fechaTxt"></span></button></div>
     <div class="box desp" id="cal" hidden></div>
   </div>
-  <div class="box seg" role="group" aria-label="Vista">
+  <div class="box seg vista" role="group" aria-label="Vista">
     <button id="vPol" aria-pressed="false">Política</button>
     <button id="vRel" aria-pressed="true">Relieve</button>
   </div>
@@ -420,13 +469,15 @@ body.arrastrando .mov{transition:none;animation:none}
     <div class="box desp" id="fuerzas" hidden></div>
   </div>
   <div class="box seg" id="opsBox" hidden>
-    <button id="tiendaBtn" title="Comprar armas y equipamiento con tu presupuesto de defensa"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h1.8l1.6 7.4h7.1L14 5H4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="6.2" cy="13" r="1.2" fill="currentColor"/><circle cx="11.6" cy="13" r="1.2" fill="currentColor"/></svg> Tienda</button>
+    <button id="tiendaBtn" aria-label="Tienda" title="Comprar armas y equipamiento con tu presupuesto de defensa"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h1.8l1.6 7.4h7.1L14 5H4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="6.2" cy="13" r="1.2" fill="currentColor"/><circle cx="11.6" cy="13" r="1.2" fill="currentColor"/></svg><span>Tienda</span></button>
     <button id="diploBtn" title="Conversaciones con otros países"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h8.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H6L3.5 12.5V10.5H2A1.5 1.5 0 0 1 .5 9V5A1.5 1.5 0 0 1 2 3.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M13.5 6h.5a1.5 1.5 0 0 1 1.5 1.5v3.5A1.5 1.5 0 0 1 14 12.5h-.5v2l-2.2-2H8.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg> Diplomacia</button>
   </div>
-  <div class="box seg">
+  <div class="box seg" id="supM"><button id="lupaBtn" aria-label="Buscar país o región" aria-expanded="false" aria-controls="buscaBox"><svg  viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M10.6 10.6l3.6 3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg></button></div>
+  <div class="box seg" id="buscaBox">
     <select id="reg" aria-label="Ir a región"></select>
     <input type="search" id="q" list="ql" placeholder="Buscar país" aria-label="Buscar país">
     <datalist id="ql"></datalist>
+    <button class="cerrar" id="buscaX" aria-label="Cerrar el buscador"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
   </div>
 </div>
 <div id="leg" class="box" hidden aria-label="Tipos de central"></div>
@@ -436,6 +487,13 @@ body.arrastrando .mov{transition:none;animation:none}
 </div>
 <div id="info" class="box"><h2>Elige un país</h2><div class="sub">Pulsa el nombre de un país o búscalo arriba. Arrastra para girar el globo y usa la rueda para acercar.</div><p class="note" id="src"></p></div>
 <div id="tip" class="box"></div>
+<nav id="navM" aria-label="Principal">
+  <button id="vistaBtn" class="nb">
+    <svg data-vista="rel" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13L6 4.5l2.6 4.6L10.2 7l4.3 6z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="12" cy="3.6" r="1.3" fill="currentColor"/></svg>
+    <svg data-vista="pol" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.6l4.3-1.8 4.4 1.8 4.3-1.8v10.6l-4.3 1.8-4.4-1.8-4.3 1.8z M5.8 1.8v10.6 M10.2 3.6v10.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg>
+    <span id="vistaTxt"></span></button>
+  <button id="paisBtn" class="nb" title="Ir a tu país"><span id="paisFl" aria-hidden="true"></span>Mi país</button>
+</nav>
 <div id="velo" hidden></div>
 <div id="partida" class="box" role="dialog" aria-labelledby="ptit" hidden>
   <h2 id="ptit">Nueva partida</h2>
@@ -450,6 +508,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=68"></script>
+<script type="module" src="app.js?v=69"></script>
 </body>
 </html>
