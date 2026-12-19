@@ -86,8 +86,10 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 /* Unidades en el mapa: icono sin disco, con contorno (--c) que lo separa del terreno y marca su estado; bandera de su país
    abajo a la derecha y globo rojo con el número cuando van agrupadas */
 #unidades{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-.ud{--c:rgba(255,255,255,.9);position:absolute;width:42px;height:42px;transform:translate(-50%,-50%);display:grid;place-items:center}
-.ud img{width:35px;height:35px;object-fit:contain;filter:brightness(1.55) saturate(1.15) drop-shadow(0 0 .8px var(--c)) drop-shadow(0 0 .8px var(--c)) drop-shadow(0 0 1px var(--c)) drop-shadow(0 1px 3px rgba(0,0,0,.75))}
+.ud{--c:rgba(255,255,255,.8);--b:1.2;position:absolute;width:42px;height:42px;transform:translate(-50%,-50%);display:grid;place-items:center}
+.ud img{width:35px;height:35px;object-fit:contain;filter:brightness(var(--b)) contrast(1.12) drop-shadow(0 0 .7px var(--c)) drop-shadow(0 0 .7px var(--c)) drop-shadow(0 1px 3px rgba(0,0,0,.8))}
+/* Aviones, barcos y satélites ya son grises claros de origen: no se aclaran */
+.ud img:is([src*="avion"],[src*="portaaviones"],[src*="crucero"],[src*="destructor"],[src*="fragata"],[src*="corbeta"],[src*="buque"],[src*="anfibio"],[src*="satelite"]){--b:.88}
 .ud .fl{position:absolute;right:-3px;bottom:-1px;font:700 14px/1 var(--font);color:#fff;filter:drop-shadow(0 0 1px rgba(0,0,0,.9))}
 .ud b{position:absolute;top:-15px;left:50%;transform:translateX(-50%);white-space:nowrap;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ff453a;color:#fff;
   font:700 11px/18px var(--font);text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1.5px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.4)}
@@ -146,7 +148,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .ud.sat{--c:#64d2ff;z-index:2}.ud.sat.viaje{opacity:.75}
 .ud.enemigo b{background:#3a3a3c}
 .ud.sel{--c:#ffd60a}
-.ud.sel img{filter:brightness(1.55) saturate(1.15) drop-shadow(0 0 1px var(--c)) drop-shadow(0 0 1.5px var(--c)) drop-shadow(0 0 6px var(--c))}
+.ud.sel img{filter:brightness(var(--b)) contrast(1.12) drop-shadow(0 0 1px var(--c)) drop-shadow(0 0 1.5px var(--c)) drop-shadow(0 0 6px var(--c))}
 #gl.apunta{cursor:crosshair}
 /* Instalaciones dañadas: fuego o cráter con barra de vida */
 .dn{position:absolute;width:30px;transform:translate(-50%,-70%);pointer-events:none}
@@ -511,6 +513,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=71"></script>
+<script type="module" src="app.js?v=72"></script>
 </body>
 </html>
