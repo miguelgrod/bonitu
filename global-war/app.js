@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=72';
+const V = 'v=74';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -69,6 +69,7 @@ const [imRel, imH, imIds, DATA, INFRA, NAC, TILES] = loaded;
 const ENER = await loadJSON('energia.json');
 const CIU = await loadJSON('ciudades.json');
 const COMB = await loadJSON('combate.json');
+const NUCLEOS = (await loadJSON('nucleos.json')).nucleos.map(([x, y, nombre, icono, clase, rango, zoom, detalle]) => ({ x, y, nombre, icono, clase, rango, zoom, detalle, nucleo: true }));
 const ALIANZAS = await loadJSON('alianzas.json');
 const DIPLO_KB = await loadJSON('diplomacia.json');
 const LINES = Object.fromEntries(VEC.map((v, i) => [v, loaded[7 + i]]));
@@ -267,7 +268,7 @@ function evict() {
 }
 
 // ---------- Cámara (siempre cenital sobre el punto que miras) ----------
-const S = { view: 'rel', lon: 0, lat: 25, zoom: 1, sel: 0, jugador: null, roads: false, riv: true, air: false, port: false, skyOn: true, labels: true, cities: false, infoOff: false, uOff: {}, tiempo: null };
+const S = { view: 'rel', lon: 0, lat: 25, zoom: 1, sel: 0, jugador: null, roads: false, riv: true, air: false, port: false, skyOn: true, labels: true, cities: false, urb: true, ind: true, infoOff: false, uOff: {}, tiempo: null };
 let anim = null, dirty = true;
 // Inercia: el giro sigue tras soltar y el zoom de la rueda se suaviza, ambos frenando hasta pararse
 const SUAVE = !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -464,6 +465,26 @@ for (let t = 0; t < EN_TIPOS.length; t++) {
   LAYER['enS' + t] = lay(L.filter(c => c.mw < 100), 21, t === 0 ? 2 : 8);
 }
 
+// ---------- Núcleos residenciales e industriales ----------
+// Maquetas isométricas según el aspecto real de cada lugar (nucleos.json, de pipeline/nucleos/; iconos de
+// pipeline/iconos/nucleos.py). Una capa de puntos por icono, tamaño y zoom mínimo; la niebla los oculta como al resto
+const NU_NOM = { metropoli: 'Metrópoli', ciudad_blanca: 'Ciudad costera', medina_ocre: 'Medina histórica', medina_roja: 'Medina roja', pueblo_azul: 'Pueblo azul', kasbah: 'Kasbah y oasis', ciudad_interior: 'Ciudad',
+  mina_fosfatos: 'Mina de fosfatos', quimica: 'Industria química', refineria: 'Refinería', automocion: 'Industria del automóvil', aeronautica: 'Industria aeronáutica', siderurgia: 'Siderurgia', mina: 'Mina', pesquera: 'Industria alimentaria', puerto_industrial: 'Puerto industrial', fabrica: 'Zona industrial' };
+const nuTex = new Map();
+function nuIcono(k) {
+  if (nuTex.has(k)) return nuTex.get(k);
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const t = new THREE.CanvasTexture(c), img = new Image(); t.anisotropy = maxAniso; nuTex.set(k, t);
+  img.onload = () => { const g = c.getContext('2d'); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 9; g.shadowOffsetY = 3; g.drawImage(img, 4, 2, 248, 248); t.needsUpdate = true; dirty = true; };
+  img.src = `iconos/nucleos/${k}.svg?${V}`; return t;
+}
+const nuCapas = {};
+for (const n of NUCLEOS) (nuCapas[`${n.icono}|${n.zoom}|${n.rango}`] ??= []).push(n);
+for (const [k, L] of Object.entries(nuCapas)) {
+  const { icono, zoom, rango, clase } = L[0], o = pointsLayer(L, 'nucleo', null, [62, 54, 48][rango - 1], () => (clase ? S.ind : S.urb) && S.zoom >= zoom);
+  o.material.map = nuIcono(icono); o.material.needsUpdate = true; o.userData.nucleo = true; o.renderOrder = 5.5; LAYER['nu' + k] = o;
+}
+
 // ---------- Rayos ----------
 const ray = new THREE.Raycaster(), sphere = new THREE.Sphere(new THREE.Vector3(), R);
 function pickUV(cx, cy) {
@@ -548,7 +569,7 @@ function drawLabels() {
 }
 
 // ---------- Panel de información ----------
-const SRC = 'Fuentes: Natural Earth 1:10m y AWS Terrain Tiles, relieve a ~600 m (globo); Banco Mundial (población 2025, PIB); SIPRI (gasto); IISS y Wikipedia (efectivos y material); OurAirports (aeropuertos); WRI Global Power Plant Database 2021 (centrales eléctricas).';
+const SRC = 'Fuentes: Natural Earth 1:10m y AWS Terrain Tiles, relieve a ~600 m (globo); Banco Mundial (población 2025, PIB); SIPRI (gasto); IISS y Wikipedia (efectivos y material); OurAirports (aeropuertos); WRI Global Power Plant Database 2021 (centrales eléctricas). Núcleos urbanos e industriales: © OpenStreetMap contributors (ODbL).';
 const MAXG = Math.log10(1e12), MAXA = Math.log10(2.1e6);
 function power(n) {
   const g = n.gasto_militar_usd ? Math.log10(n.gasto_militar_usd) / MAXG : 0, a = n.efectivos_activos ? Math.log10(n.efectivos_activos + 1) / MAXA : 0;
@@ -799,7 +820,9 @@ function inercia(now) {
 const tip = $('tip');
 function infraAt(cx, cy) {
   let best = null, bd = 16; const cam = camera.position.clone().normalize();
-  for (const o of Object.values(LAYER)) if (o.isPoints && o.visible) {
+  // los núcleos (más grandes y pintados debajo) solo cuentan si no hay otra instalación bajo el puntero
+  for (const nu of [false, true]) if (!nu || !best) for (const o of Object.values(LAYER)) if (o.isPoints && o.visible && !!o.userData.nucleo === nu) {
+    if (nu && bd === 16) bd = 24;
     const a = o.geometry.attributes.position.array;
     for (let i = 0; i < o.userData.list.length; i++) {
       if (!descubierto(o.userData.list[i].x, o.userData.list[i].y)) continue;
@@ -822,6 +845,7 @@ function describe(cx, cy) {
   const inf = infraAt(cx, cy);
   if (inf) {
     const it = inf.it, pais = byId.get(it.pais)?.nombre, r = S.danos?.[ID_DE.get(it)];
+    if (it.nucleo && !r) return `${NU_NOM[it.icono]}: ${it.nombre} · ${it.detalle}`;
     if (r) return `${r.tipo} ${r.nombre} · ${r.hp <= 0 ? 'destruida' : fmt(salud(r.hp, r.max)) + ' % de vida'} · pulsa para ver su estado`;
     if (inf.energy) return `${EN_NOM[it.tipo]}: ${it.nombre} · ${fmt(it.mw)} MW${it.anio ? ' · desde ' + it.anio : ''}${SOB.get(it.sob) ? ' · ' + SOB.get(it.sob).nombre : ''}`;
     if (inf.port) return `Puerto de ${it.nombre}${pais ? ' · ' + pais : ''}`;
@@ -878,7 +902,7 @@ function pintaVista() {
   b.setAttribute('aria-label', pol ? 'Vista política: cambiar a relieve' : 'Vista de relieve: cambiar a política');
 }
 $('vPol').onclick = () => setView('pol'); $('vRel').onclick = () => setView('rel');
-const layers = { cRoads: 'roads', cRiv: 'riv', cAir: 'air', cPort: 'port', cEn: 'energy', cSky: 'skyOn', cLab: 'labels', cCity: 'cities' };
+const layers = { cRoads: 'roads', cRiv: 'riv', cAir: 'air', cPort: 'port', cEn: 'energy', cSky: 'skyOn', cLab: 'labels', cCity: 'cities', cUrb: 'urb', cInd: 'ind' };
 function syncLayers() { for (const [id, k] of Object.entries(layers)) S[k] = $(id).checked; $('leg').hidden = !S.energy; shared.sky.value = S.skyOn ? 1 : 0; applyCam(); }
 for (const id in layers) $(id).onchange = syncLayers;
 // Desplegables de la barra: «Mapa» (capas) y «Militar» (activos de tu país). Solo uno abierto a la vez
@@ -918,7 +942,9 @@ const POR_BASE = 25, MAX_BASES = 8, GRUPO = 5, JUNTAR_PX = 54, POR_FILA = 5, PAS
 // Iconos que ocupa un grupo: uno por unidad si son menos de GRUPO, uno con globo si no
 const iconos = g => { let n = 0; for (const c of g.t.values()) n += c < GRUPO ? c : 1; return n; };
 // Iconos de un grupo, en filas de POR_FILA. Cada icono reserva el ancho de su globo (va centrado encima)
-const ancho = it => it.badge ? Math.max(PASO, it.badge.length * 6.6 + 18) : PASO;
+// Los cazas llevan debajo una etiqueta con su vida y su munición en %, así que ocupan más
+const CON_ESTADO = new Set(['aviones_combate']), ANCHO_EST = 106, ALTO_EST = 20;
+const ancho = it => Math.max(CON_ESTADO.has(it.k) ? ANCHO_EST : PASO, it.badge ? it.badge.length * 6.6 + 18 : 0);
 function itemsDe(g) {
   const items = [];
   for (const k of Object.keys(DOM_DE)) {
@@ -928,12 +954,12 @@ function itemsDe(g) {
     else items.push({ k, badge: corto(c), info });
   }
   const filas = [];
-  for (let i = 0; i < items.length; i += POR_FILA) { const r = items.slice(i, i + POR_FILA); filas.push({ r, w: r.reduce((s, it) => s + ancho(it), 0) }); }
+  for (let i = 0; i < items.length; i += POR_FILA) { const r = items.slice(i, i + POR_FILA); const a = filas[filas.length - 1]; filas.push({ r, w: r.reduce((s, it) => s + ancho(it), 0), y: a ? a.y + FILA + a.extra : 0, extra: r.some(it => CON_ESTADO.has(it.k)) ? ALTO_EST : 0 }); }
   return filas;
 }
 function caja(g, filas = itemsDe(g)) {
   const w = Math.max(...filas.map(f => f.w));
-  return { x0: g.x - w / 2, x1: g.x + w / 2, y0: g.y - 37, y1: g.y + (filas.length - 1) * FILA + 26 };
+  return { x0: g.x - w / 2, x1: g.x + w / 2, y0: g.y - 37, y1: g.y + filas[filas.length - 1].y + filas[filas.length - 1].extra + 26 };
 }
 const pisan = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 function bases(sob) {
@@ -1464,6 +1490,13 @@ function instInfo(id) {
 }
 const ID_DE = new Map();   // objeto de aeropuerto, puerto o central → id
 AIR.forEach((a, i) => ID_DE.set(a, 'a' + i)); PORT.forEach((p, i) => ID_DE.set(p, 'p' + i)); PLANTS.forEach((c, i) => ID_DE.set(c, 'e' + i));
+// Núcleos: los que son una ciudad del juego abren su ficha (con su vida); el resto, una ficha informativa («n» + índice)
+const NU_DE = new Map();
+NUCLEOS.forEach((n, i) => {
+  const p = toXYZ(n.x, n.y).normalize();
+  const c = n.clase ? -1 : CIU.ciudades.findIndex(([u, v]) => Math.abs(u - n.x) < .001 && Math.abs(v - n.y) < .001 && angKm(p, toXYZ(u, v).normalize()) < 10);
+  const id = c >= 0 ? 'c' + c : 'n' + i; ID_DE.set(n, id); NU_DE.set(id, n);
+});
 let INST_POS = null;       // posiciones de todas las instalaciones, calculadas la primera vez que hacen falta
 function instalacionesCerca(c, km, propio) {
   if (!INST_POS) {
@@ -1565,8 +1598,8 @@ function moverSatelite(id, pais) {
   select(S.sel, false); snap();
 }
 function verDesdeSatelite(pais) {   // encuadra el país y enciende las capas de instalaciones
-  Object.assign(S, { air: true, port: true, energy: true });
-  $('cAir').checked = $('cPort').checked = $('cEn').checked = true; syncLayers();
+  Object.assign(S, { air: true, port: true, energy: true, urb: true, ind: true });
+  $('cUrb').checked = $('cInd').checked = $('cAir').checked = $('cPort').checked = $('cEn').checked = true; syncLayers();
   const f = mainFeat(pais); if (f?.caja) focusBox(f.caja);
   dirty = true; snap();
 }
@@ -1671,7 +1704,7 @@ function tickEjercito() {
     E.g = E.g.filter(g => g.n > 0); pintaOrdenes(); dirty = true;
   }
   const refresca = BAT.on ? performance.now() - (BAT.refr || 0) > 250 : Math.floor(t / 36e5) !== Math.floor((t - dt) / 36e5);
-  if (refresca) { BAT.refr = performance.now(); if (!ficha.hidden) pintaOrdenes(true); if (instId) pintaInst(); } // en batalla, 4 veces por segundo
+  if (refresca) { dirty = true; BAT.refr = performance.now(); if (!ficha.hidden) pintaOrdenes(true); if (instId) pintaInst(); } // en batalla, 4 veces por segundo
 }
 // Reparación: las instalaciones y las unidades mecánicas recuperan REPARA (20 %) de su vida máxima por día de juego,
 // si llevan al menos un día sin recibir daño. Lo que llega al 0 % queda destruido para siempre: en un grupo, las unidades
@@ -1968,6 +2001,15 @@ function danoEl() {
   el.innerHTML = '<img alt=""><i><s></s></i>'; unidadesEl.appendChild(el); return el;
 }
 const ponBandera = (el, pais) => { if (el._fl !== pais) { el._fl = pais; el.lastChild.textContent = bandera(pais); } };   // país al que pertenece
+// Etiqueta de vida y munición en % (solo tus cazas). La vida cuenta los aviones perdidos, como la minibarra
+const pcMunicion = gs => salud(gs.reduce((s, g) => s + (g.mun || 0), 0), gs.reduce((s, g) => s + g.n * (CU[g.k].municion || 0), 0));
+const I_VIDA = '<svg viewBox="0 0 10 10"><path d="M5 9L1.2 5.2A2.3 2.3 0 0 1 5 2.2a2.3 2.3 0 0 1 3.8 3z"/></svg>', I_MUN = '<svg viewBox="0 0 10 10"><path d="M5 .3C6.4 1.6 6.7 3 6.7 4.3V7l1.6 1.9H1.7L3.3 7V4.3C3.3 3 3.6 1.6 5 .3z"/></svg>';
+function ponEstado(el, v) {
+  const f = v ? v.map(Math.floor).join() : ''; if (el._est === f) return; el._est = f;
+  let e = el.querySelector('.est'); if (!v) { e?.remove(); return; }
+  if (!e) { e = document.createElement('span'); e.className = 'est'; el.insertBefore(e, el.lastChild); }
+  e.innerHTML = v.map((p, i) => `<u class="${colorSalud(p)}" style="--p:${p}%">${i ? I_MUN : I_VIDA}${Math.floor(p)}%</u>`).join('');
+}
 function drawUnits(W, H, cam) {
   let used = 0, usedD = 0, usedE = 0;
   const E = ejercito();
@@ -2000,7 +2042,7 @@ function drawUnits(W, H, cam) {
     }
     for (const g of grupos) {
       const filas = itemsDe(g);
-      filas.forEach(({ r, w }, fila) => {
+      filas.forEach(({ r, w, y }) => {
         let x = g.x - w / 2;
         for (const it of r) {
           const el = pool[used] ??= unidadEl(); used++;
@@ -2024,10 +2066,11 @@ function drawUnits(W, H, cam) {
           el._info = it.info;
           el.className = 'ud e-' + est + (gs.every(d => SEL.has(d.id)) ? ' sel' : '');
           const hp = gs.reduce((s, d) => s + d.hp, 0), hm = gs.reduce((s, d) => s + d.nMax * CU[d.k].vida, 0), pc = salud(hp, hm);
-          const hb = el.children[2]; hb.style.display = pc < 99.5 || est === 'atacando' ? '' : 'none';
+          const conEst = CON_ESTADO.has(it.k); ponEstado(el, conEst ? [pc, pcMunicion(gs)] : null);
+          const hb = el.children[2]; hb.style.display = !conEst && (pc < 99.5 || est === 'atacando') ? '' : 'none';
           hb.firstChild.style.width = pc + '%'; hb.className = 'hpb ' + colorSalud(pc);
           el.style.left = (x + ancho(it) / 2) + 'px'; x += ancho(it);
-          el.style.top = (g.y + fila * FILA) + 'px';
+          el.style.top = (g.y + y) + 'px';
           el.style.display = '';
         }
       });
@@ -2119,13 +2162,13 @@ const ESTADO = {
 const ficha = $('ficha');
 function listaOrdenes(L) {
   return L.slice(0, 8).map(g => {
-    const max = g.n * CU[g.k].vida, danado = g.hp < max - .5;
+    const conEst = CON_ESTADO.has(g.k), max = (conEst ? g.nMax : g.n) * CU[g.k].vida, danado = g.hp < g.n * CU[g.k].vida - .5;
     const perd = g.nMax > g.n ? ` · ${fmt(g.nMax - g.n)} ${g.nMax - g.n === 1 ? 'destruida' : 'destruidas'}` : '';
     const nota = perd + (danado ? (!MECANICO(g.k) ? ' · heridos' : ahora() - (g.ult || 0) < 864e5 ? ' · reparación en espera' : ' · reparando') : '');
     const c = CU[g.k], mmax = c.municion ? g.n * c.municion : 0;
     const mun = mmax ? ` · munición ${fmt(Math.floor(g.mun))}/${fmt(mmax)}${g.estado === 'base' && g.mun < mmax ? ' (rearmando)' : ''}` : '';
     return `<li><img src="${ICO[g.k].ico}" alt=""><div><b>${esc(nomU(g.k, g.n))} · ${fmt(g.n)}${esc(nota)}</b><span>${esc(ESTADO[g.estado](g) + mun)}</span>
-      ${barraSalud(g.hp, max)}</div><em>${fmt(Math.round(g.hp))} / ${fmt(max)} pv</em></li>`;
+      ${conEst ? `<div class="dos"><small>Vida</small>${barraSalud(g.hp, max)}<small>Munición</small>${barraSalud(g.mun, mmax)}</div>` : barraSalud(g.hp, max)}</div><em>${fmt(Math.round(g.hp))} / ${fmt(max)} pv</em></li>`;
   }).join('')
     + (L.length > 8 ? `<li class="mas">y ${L.length - 8} grupos más</li>` : '');
 }
@@ -2259,12 +2302,19 @@ function instalacionEn(cx, cy) {   // marca de daño o punto de aeropuerto, puer
 }
 function pintaInst() {
   if (!instId) { instF.hidden = true; return; }
+  const nu = NU_DE.get(instId);
+  if (instId[0] === 'n') {
+    const pn = SOB.get(byId.get(idAt(nu.x, nu.y).o)?.jug)?.nombre;
+    instF.innerHTML = `${CERRAR}<b class="if-t">${esc(nu.nombre)}</b><span class="if-s">${NU_NOM[nu.icono]}${pn ? ' · ' + esc(pn) : ''}</span><p class="if-n">${esc(nu.detalle)}</p>`;
+    instF.hidden = false; return;
+  }
   const inf = instInfo(instId), r = S.danos?.[instId], hp = r ? r.hp : inf.max, p = salud(hp, inf.max);
   const est = hp <= 0 ? 'Destruida: no se puede reparar' : !r ? 'Intacta'
     : ahora() - (r.ult || 0) < 864e5 ? 'Dañada · bajo ataque: la reparación empieza tras un día sin daños' : 'Dañada · reparándose un 20 % al día';
   const pais = inf.sob && SOB.get(inf.sob)?.nombre;
   instF.innerHTML = `${CERRAR}<b class="if-t">${esc(inf.nombre)}</b><span class="if-s">${esc(inf.tipo)}${pais ? ' · ' + esc(pais) : ''}</span>
     ${barraSalud(hp, inf.max)}<p class="if-n">${fmt(Math.max(0, Math.round(hp)))} / ${fmt(inf.max)} puntos de vida · ${esc(est)}</p>
+    ${nu ? `<p class="if-n">${esc(nu.detalle)}</p>` : ''}
     ${inf.arma ? `<p class="if-n">Defensa antiaérea: ${fmt(inf.arma.ataque)} × ${inf.arma.disparos_dia} al día, ${inf.arma.alcance_km} km</p>` : ''}`;
   instF.hidden = false;
 }
@@ -2883,7 +2933,7 @@ MOVIL.addEventListener('change', acomoda);
 function snap() { window.claude?.hot?.snapshot?.(() => ({ ...S, tiempo: TJ && { ...TJ, t: ahora() } })); }
 function start(d) {
   Object.assign(S, d || {}); if (typeof S.sel !== 'string') S.sel = 0;
-  $('cRoads').checked = S.roads; $('cEn').checked = !!S.energy; $('cRiv').checked = S.riv; $('cAir').checked = S.air; $('cPort').checked = S.port; $('cSky').checked = S.skyOn; $('cLab').checked = S.labels; $('cCity').checked = !!S.cities;
+  $('cUrb').checked = S.urb; $('cInd').checked = S.ind; $('cRoads').checked = S.roads; $('cEn').checked = !!S.energy; $('cRiv').checked = S.riv; $('cAir').checked = S.air; $('cPort').checked = S.port; $('cSky').checked = S.skyOn; $('cLab').checked = S.labels; $('cCity').checked = !!S.cities;
   acomoda(); setView(S.view); syncLayers(); resize(); select(S.sel, false);
   $('load').remove();
   // La partida empieza pidiendo nombre y país, salvo que ya haya una en curso (recarga del artefacto)

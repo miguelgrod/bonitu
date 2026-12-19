@@ -187,6 +187,13 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .fx-p img{width:22px;height:22px;display:block;filter:drop-shadow(0 0 4px rgba(255,200,80,.8))}
 .fx-t{width:4px;height:12px;border-radius:2px;background:linear-gradient(#fff6b0,#ffb020);box-shadow:0 0 6px #ffcc40}
 .fx-e img{width:30px;height:30px;display:block}.fx-e.g img{width:46px;height:46px}
+.ud .est{position:absolute;top:calc(100% + 1px);left:50%;transform:translateX(-50%);display:flex;gap:2px}
+.ud .est u{--k:#30d158;display:flex;align-items:center;gap:2px;width:50px;height:18px;padding:0 3px 2px;box-sizing:border-box;justify-content:center;border-radius:5px;text-decoration:none;white-space:nowrap;color:#fff;
+  font:700 12px/16px var(--font);font-variant-numeric:tabular-nums;background:linear-gradient(var(--k),var(--k)) 0 100%/var(--p) 3px no-repeat,rgba(12,14,20,.86);box-shadow:0 1px 3px rgba(0,0,0,.5)}
+.ud .est u.med{--k:#ffd60a;color:#ffe566}.ud .est u.mal{--k:#ff453a;color:#ff8a80}
+.ud:has(.est){z-index:3}   /* por encima de las demás: se tiene que leer en plena batalla */
+.ud .est svg{width:9px;height:9px;flex:none;fill:currentColor}
+.og .dos{display:grid;grid-template-columns:auto 1fr;gap:0 8px;align-items:center}.og li .salud{display:flex}.og .dos .salud{min-width:0;margin-top:3px}.og .dos small{color:var(--mute);font-size:11px}
 .ud .hpb{position:absolute;left:5px;right:5px;bottom:-7px;height:4px;border-radius:999px;background:rgba(0,0,0,.6);overflow:hidden;display:block}
 .ud .hpb s{display:block;height:100%;text-decoration:none;background:#30d158}
 .ud .hpb.med s{background:#ffd60a}.ud .hpb.mal s{background:#ff453a}
@@ -460,6 +467,8 @@ body.arrastrando .mov{transition:none;animation:none}
     <label><input type="checkbox" id="cAir">Aeropuertos</label>
     <label><input type="checkbox" id="cPort">Puertos</label>
     <label><input type="checkbox" id="cEn">Energía</label>
+    <label><input type="checkbox" id="cUrb" checked>Núcleos urbanos</label>
+    <label><input type="checkbox" id="cInd" checked>Industria</label>
     <label><input type="checkbox" id="cSky" checked>Espacio aéreo</label>
     <label><input type="checkbox" id="cLab" checked>Nombres</label>
     <label><input type="checkbox" id="cCity">Ciudades</label>
@@ -513,6 +522,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=72"></script>
+<script type="module" src="app.js?v=74"></script>
 </body>
 </html>
