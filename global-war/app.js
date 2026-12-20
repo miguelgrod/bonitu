@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=74';
+const V = 'v=76';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -289,6 +289,7 @@ function applyCam() {
   camera.near = Math.max(.02, alt() * .2); camera.far = d + R * 2; camera.updateProjectionMatrix();
   $('z').value = Math.log(S.zoom); $('zv').textContent = (Math.round(S.zoom * 10) / 10) + 'x';
   for (const o of Object.values(LAYER)) o.visible = o.userData.on();
+  nuZoom.value = S.zoom;
   for (const m of lineMats) m.resolution.set(innerWidth, innerHeight);
   dirty = true; snap();
 }
@@ -467,22 +468,50 @@ for (let t = 0; t < EN_TIPOS.length; t++) {
 
 // ---------- Núcleos residenciales e industriales ----------
 // Maquetas isométricas según el aspecto real de cada lugar (nucleos.json, de pipeline/nucleos/; iconos de
-// pipeline/iconos/nucleos.py). Una capa de puntos por icono, tamaño y zoom mínimo; la niebla los oculta como al resto
-const NU_NOM = { metropoli: 'Metrópoli', ciudad_blanca: 'Ciudad costera', medina_ocre: 'Medina histórica', medina_roja: 'Medina roja', pueblo_azul: 'Pueblo azul', kasbah: 'Kasbah y oasis', ciudad_interior: 'Ciudad',
-  mina_fosfatos: 'Mina de fosfatos', quimica: 'Industria química', refineria: 'Refinería', automocion: 'Industria del automóvil', aeronautica: 'Industria aeronáutica', siderurgia: 'Siderurgia', mina: 'Mina', pesquera: 'Industria alimentaria', puerto_industrial: 'Puerto industrial', fabrica: 'Zona industrial' };
-const nuTex = new Map();
-function nuIcono(k) {
-  if (nuTex.has(k)) return nuTex.get(k);
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const t = new THREE.CanvasTexture(c), img = new Image(); t.anisotropy = maxAniso; nuTex.set(k, t);
-  img.onload = () => { const g = c.getContext('2d'); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 9; g.shadowOffsetY = 3; g.drawImage(img, 4, 2, 248, 248); t.needsUpdate = true; dirty = true; };
-  img.src = `iconos/nucleos/${k}.svg?${V}`; return t;
-}
-const nuCapas = {};
-for (const n of NUCLEOS) (nuCapas[`${n.icono}|${n.zoom}|${n.rango}`] ??= []).push(n);
-for (const [k, L] of Object.entries(nuCapas)) {
-  const { icono, zoom, rango, clase } = L[0], o = pointsLayer(L, 'nucleo', null, [62, 54, 48][rango - 1], () => (clase ? S.ind : S.urb) && S.zoom >= zoom);
-  o.material.map = nuIcono(icono); o.material.needsUpdate = true; o.userData.nucleo = true; o.renderOrder = 5.5; LAYER['nu' + k] = o;
+// pipeline/iconos/nucleos.py). La niebla los oculta como al resto
+const NU_NOM = { metropoli: 'Metrópoli', ciudad_blanca: 'Ciudad costera', medina_ocre: 'Medina histórica', medina_roja: 'Medina roja', pueblo_azul: 'Pueblo azul', kasbah: 'Ciudad de adobe', ciudad_interior: 'Ciudad',
+  europea: 'Ciudad europea', mediterranea: 'Ciudad mediterránea', nordica: 'Ciudad nórdica', eslava: 'Ciudad eslava', rascacielos: 'Metrópoli', ciudad_americana: 'Ciudad', colonial: 'Ciudad colonial', metropoli_latina: 'Metrópoli tropical', golfo: 'Ciudad del Golfo',
+  oriente_medio: 'Ciudad de Oriente Próximo', persa_turca: 'Ciudad de cúpulas y alminares', africana: 'Ciudad africana', metropoli_africana: 'Metrópoli africana', india: 'Ciudad del sur de Asia', china: 'Ciudad de Asia oriental', japonesa: 'Ciudad japonesa',
+  sudeste_asiatico: 'Ciudad del Sudeste Asiático', malaya: 'Ciudad malaya', isla_tropical: 'Ciudad insular', oceanica: 'Ciudad de Oceanía', artica: 'Población ártica',
+  mina_fosfatos: 'Mina de fosfatos', quimica: 'Industria química', refineria: 'Refinería', automocion: 'Industria del automóvil', aeronautica: 'Industria aeronáutica', siderurgia: 'Siderurgia', mina: 'Mina', pesquera: 'Industria alimentaria', puerto_industrial: 'Puerto industrial', fabrica: 'Fábrica',
+  mina_abierta: 'Mina a cielo abierto', petroleo: 'Campo petrolífero', gas: 'Planta o yacimiento de gas', astillero: 'Astillero', electronica: 'Industria electrónica', papelera: 'Papelera' };
+// Todos los iconos van en una sola textura (NU_COL × NU_FIL casillas) y cada clase es un único objeto: el tamaño, el zoom
+// mínimo y la casilla van por punto, así que miles de núcleos cuestan dos llamadas de dibujo
+const NU_TIPOS = [...new Set(NUCLEOS.map(n => n.icono))], NU_COL = 8, NU_FIL = Math.max(1, Math.ceil(NU_TIPOS.length / NU_COL)), NU_PX = 256;
+const nuAtlas = (() => {
+  const c = document.createElement('canvas'); c.width = NU_COL * NU_PX; c.height = NU_FIL * NU_PX;
+  const t = new THREE.CanvasTexture(c), g = c.getContext('2d'); t.anisotropy = maxAniso;
+  g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 9; g.shadowOffsetY = 3;
+  Promise.all(NU_TIPOS.map((k, i) => new Promise(fin => {
+    const img = new Image(); img.onerror = fin;
+    img.onload = () => { g.drawImage(img, i % NU_COL * NU_PX + 8, Math.floor(i / NU_COL) * NU_PX + 6, NU_PX - 16, NU_PX - 16); fin(); };
+    img.src = `iconos/nucleos/${k}.svg?${V}`;
+  }))).then(() => { t.needsUpdate = true; dirty = true; });
+  return t;
+})();
+const nuZoom = { value: 1 };
+for (const clase of [0, 1]) {
+  const L = NUCLEOS.filter(n => n.clase === clase).reverse();   // los más importantes, al final: quedan encima
+  const o = pointsLayer(L, 'nucleo', null, 1, () => clase ? S.ind : S.urb), at = f => new THREE.BufferAttribute(new Float32Array(L.map(f)), 1);
+  o.geometry.setAttribute('tam', at(n => [64, 55, 48][n.rango - 1])); o.geometry.setAttribute('zmin', at(n => n.zoom)); o.geometry.setAttribute('casilla', at(n => NU_TIPOS.indexOf(n.icono)));
+  o.material.dispose();
+  o.material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, depthTest: false,   // sin profundidad: la curvatura del globo los recortaba; la cara oculta se descarta en el sombreador
+    uniforms: { niebla: shared.niebla, nieblaOn: shared.nieblaOn, atlas: { value: nuAtlas }, zoom: nuZoom, dpr: { value: renderer.getPixelRatio() } },
+    vertexShader: `uniform sampler2D niebla; uniform float nieblaOn, zoom, dpr; attribute float tam, zmin, casilla; varying vec2 vC;${GLSL_NIEBLA}
+      void main(){
+        vC = vec2(mod(casilla, ${NU_COL}.), floor(casilla / ${NU_COL}.));
+        bool ve = zoom >= zmin && dot(normalize(position), cameraPosition) > ${(R * 1.004).toFixed(3)} && luzNiebla(position) >= .5;
+        gl_Position = ve ? projectionMatrix * modelViewMatrix * vec4(position, 1.) : vec4(2., 2., 2., 1.);
+        gl_PointSize = ve ? tam * dpr : 0.;
+      }`,
+    fragmentShader: `uniform sampler2D atlas; varying vec2 vC;
+      void main(){
+        vec4 c = texture2D(atlas, vec2((vC.x + gl_PointCoord.x) / ${NU_COL}., 1. - (vC.y + gl_PointCoord.y) / ${NU_FIL}.));
+        if(c.a < .04) discard; gl_FragColor = c;
+      }`,
+  });
+  o.userData.nucleo = true; o.renderOrder = clase ? 5.4 : 5.5; LAYER[clase ? 'nuInd' : 'nuUrb'] = o;
 }
 
 // ---------- Rayos ----------
@@ -569,7 +598,7 @@ function drawLabels() {
 }
 
 // ---------- Panel de información ----------
-const SRC = 'Fuentes: Natural Earth 1:10m y AWS Terrain Tiles, relieve a ~600 m (globo); Banco Mundial (población 2025, PIB); SIPRI (gasto); IISS y Wikipedia (efectivos y material); OurAirports (aeropuertos); WRI Global Power Plant Database 2021 (centrales eléctricas). Núcleos urbanos e industriales: © OpenStreetMap contributors (ODbL).';
+const SRC = 'Fuentes: Natural Earth 1:10m y AWS Terrain Tiles, relieve a ~600 m (globo); Banco Mundial (población 2025, PIB); SIPRI (gasto); IISS y Wikipedia (efectivos y material); OurAirports (aeropuertos); WRI Global Power Plant Database 2021 (centrales eléctricas). Industria: Wikidata (CC0); núcleos de Marruecos: © OpenStreetMap contributors (ODbL).';
 const MAXG = Math.log10(1e12), MAXA = Math.log10(2.1e6);
 function power(n) {
   const g = n.gasto_militar_usd ? Math.log10(n.gasto_militar_usd) / MAXG : 0, a = n.efectivos_activos ? Math.log10(n.efectivos_activos + 1) / MAXA : 0;
@@ -825,6 +854,7 @@ function infraAt(cx, cy) {
     if (nu && bd === 16) bd = 24;
     const a = o.geometry.attributes.position.array;
     for (let i = 0; i < o.userData.list.length; i++) {
+      if (nu && o.userData.list[i].zoom > S.zoom) continue;
       if (!descubierto(o.userData.list[i].x, o.userData.list[i].y)) continue;
       const w = new THREE.Vector3(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
       if (w.clone().normalize().dot(cam) < .1) continue;
@@ -942,9 +972,11 @@ const POR_BASE = 25, MAX_BASES = 8, GRUPO = 5, JUNTAR_PX = 54, POR_FILA = 5, PAS
 // Iconos que ocupa un grupo: uno por unidad si son menos de GRUPO, uno con globo si no
 const iconos = g => { let n = 0; for (const c of g.t.values()) n += c < GRUPO ? c : 1; return n; };
 // Iconos de un grupo, en filas de POR_FILA. Cada icono reserva el ancho de su globo (va centrado encima)
-// Los cazas llevan debajo una etiqueta con su vida y su munición en %, así que ocupan más
-const CON_ESTADO = new Set(['aviones_combate']), ANCHO_EST = 106, ALTO_EST = 20;
-const ancho = it => Math.max(CON_ESTADO.has(it.k) ? ANCHO_EST : PASO, it.badge ? it.badge.length * 6.6 + 18 : 0);
+// Vida de referencia de un grupo para su barra: con las unidades que empezó, para que se noten las bajas; los aviones en su
+// base, con las que quedan, para que se vea cómo se reparan
+const vidaRef = g => (CU[g.k].repara_base && g.estado === 'base' ? g.n : g.nMax) * CU[g.k].vida;
+const CON_ESTADO = new Set(['aviones_combate']);   // barra de vida siempre visible en el mapa, y vida y munición en % en la ficha
+const ancho = it => it.badge ? Math.max(PASO, it.badge.length * 6.6 + 18) : PASO;
 function itemsDe(g) {
   const items = [];
   for (const k of Object.keys(DOM_DE)) {
@@ -954,12 +986,12 @@ function itemsDe(g) {
     else items.push({ k, badge: corto(c), info });
   }
   const filas = [];
-  for (let i = 0; i < items.length; i += POR_FILA) { const r = items.slice(i, i + POR_FILA); const a = filas[filas.length - 1]; filas.push({ r, w: r.reduce((s, it) => s + ancho(it), 0), y: a ? a.y + FILA + a.extra : 0, extra: r.some(it => CON_ESTADO.has(it.k)) ? ALTO_EST : 0 }); }
+  for (let i = 0; i < items.length; i += POR_FILA) { const r = items.slice(i, i + POR_FILA); filas.push({ r, w: r.reduce((s, it) => s + ancho(it), 0) }); }
   return filas;
 }
 function caja(g, filas = itemsDe(g)) {
   const w = Math.max(...filas.map(f => f.w));
-  return { x0: g.x - w / 2, x1: g.x + w / 2, y0: g.y - 37, y1: g.y + filas[filas.length - 1].y + filas[filas.length - 1].extra + 26 };
+  return { x0: g.x - w / 2, x1: g.x + w / 2, y0: g.y - 37, y1: g.y + (filas.length - 1) * FILA + 26 };
 }
 const pisan = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 function bases(sob) {
@@ -1491,10 +1523,10 @@ function instInfo(id) {
 const ID_DE = new Map();   // objeto de aeropuerto, puerto o central → id
 AIR.forEach((a, i) => ID_DE.set(a, 'a' + i)); PORT.forEach((p, i) => ID_DE.set(p, 'p' + i)); PLANTS.forEach((c, i) => ID_DE.set(c, 'e' + i));
 // Núcleos: los que son una ciudad del juego abren su ficha (con su vida); el resto, una ficha informativa («n» + índice)
-const NU_DE = new Map();
+const NU_DE = new Map(), CIU_EN = new Map(CIU.ciudades.map(([u, v], i) => [u + ',' + v, i]));
 NUCLEOS.forEach((n, i) => {
   const p = toXYZ(n.x, n.y).normalize();
-  const c = n.clase ? -1 : CIU.ciudades.findIndex(([u, v]) => Math.abs(u - n.x) < .001 && Math.abs(v - n.y) < .001 && angKm(p, toXYZ(u, v).normalize()) < 10);
+  const c = n.clase ? -1 : CIU_EN.get(n.x + ',' + n.y) ?? CIU.ciudades.findIndex(([u, v]) => Math.abs(u - n.x) < .001 && Math.abs(v - n.y) < .001 && angKm(p, toXYZ(u, v).normalize()) < 10);
   const id = c >= 0 ? 'c' + c : 'n' + i; ID_DE.set(n, id); NU_DE.set(id, n);
 });
 let INST_POS = null;       // posiciones de todas las instalaciones, calculadas la primera vez que hacen falta
@@ -1713,9 +1745,10 @@ function tickEjercito() {
 const REPARA = .2, MECANICO = k => !PERSONAL[k];
 function reparar(E, t, dias) {
   const cura = g => {
-    if (!MECANICO(g.k) || g.hp <= 0 || t - (g.ult || 0) < 864e5) return;
+    const enBase = CU[g.k].repara_base;   // los aviones: solo en su base y casi al llegar (1 h sin recibir daño), pero más deprisa
+    if (!MECANICO(g.k) || g.hp <= 0 || t - (g.ult || 0) < (enBase ? 36e5 : 864e5) || (enBase && g.estado && g.estado !== 'base')) return;
     const max = g.n * CU[g.k].vida; if (g.hp >= max) return;
-    g.hp = Math.min(max, g.hp + REPARA * max * dias);
+    g.hp = Math.min(max, g.hp + (enBase || REPARA) * max * dias);
   };
   E.g.forEach(cura);
   for (const g of E.g) { // rearme: en base, recargan toda la munición en rearme_h horas
@@ -2001,15 +2034,6 @@ function danoEl() {
   el.innerHTML = '<img alt=""><i><s></s></i>'; unidadesEl.appendChild(el); return el;
 }
 const ponBandera = (el, pais) => { if (el._fl !== pais) { el._fl = pais; el.lastChild.textContent = bandera(pais); } };   // país al que pertenece
-// Etiqueta de vida y munición en % (solo tus cazas). La vida cuenta los aviones perdidos, como la minibarra
-const pcMunicion = gs => salud(gs.reduce((s, g) => s + (g.mun || 0), 0), gs.reduce((s, g) => s + g.n * (CU[g.k].municion || 0), 0));
-const I_VIDA = '<svg viewBox="0 0 10 10"><path d="M5 9L1.2 5.2A2.3 2.3 0 0 1 5 2.2a2.3 2.3 0 0 1 3.8 3z"/></svg>', I_MUN = '<svg viewBox="0 0 10 10"><path d="M5 .3C6.4 1.6 6.7 3 6.7 4.3V7l1.6 1.9H1.7L3.3 7V4.3C3.3 3 3.6 1.6 5 .3z"/></svg>';
-function ponEstado(el, v) {
-  const f = v ? v.map(Math.floor).join() : ''; if (el._est === f) return; el._est = f;
-  let e = el.querySelector('.est'); if (!v) { e?.remove(); return; }
-  if (!e) { e = document.createElement('span'); e.className = 'est'; el.insertBefore(e, el.lastChild); }
-  e.innerHTML = v.map((p, i) => `<u class="${colorSalud(p)}" style="--p:${p}%">${i ? I_MUN : I_VIDA}${Math.floor(p)}%</u>`).join('');
-}
 function drawUnits(W, H, cam) {
   let used = 0, usedD = 0, usedE = 0;
   const E = ejercito();
@@ -2042,7 +2066,7 @@ function drawUnits(W, H, cam) {
     }
     for (const g of grupos) {
       const filas = itemsDe(g);
-      filas.forEach(({ r, w, y }) => {
+      filas.forEach(({ r, w }, fila) => {
         let x = g.x - w / 2;
         for (const it of r) {
           const el = pool[used] ??= unidadEl(); used++;
@@ -2065,12 +2089,11 @@ function drawUnits(W, H, cam) {
           const gs = it.info.det, est = gs.every(d => d.estado === gs[0].estado) ? gs[0].estado : 'mixto';
           el._info = it.info;
           el.className = 'ud e-' + est + (gs.every(d => SEL.has(d.id)) ? ' sel' : '');
-          const hp = gs.reduce((s, d) => s + d.hp, 0), hm = gs.reduce((s, d) => s + d.nMax * CU[d.k].vida, 0), pc = salud(hp, hm);
-          const conEst = CON_ESTADO.has(it.k); ponEstado(el, conEst ? [pc, pcMunicion(gs)] : null);
-          const hb = el.children[2]; hb.style.display = !conEst && (pc < 99.5 || est === 'atacando') ? '' : 'none';
+          const hp = gs.reduce((s, d) => s + d.hp, 0), hm = gs.reduce((s, d) => s + vidaRef(d), 0), pc = salud(hp, hm);
+          const hb = el.children[2]; hb.style.display = CON_ESTADO.has(it.k) || pc < 99.5 || est === 'atacando' ? '' : 'none';
           hb.firstChild.style.width = pc + '%'; hb.className = 'hpb ' + colorSalud(pc);
           el.style.left = (x + ancho(it) / 2) + 'px'; x += ancho(it);
-          el.style.top = (g.y + y) + 'px';
+          el.style.top = (g.y + fila * FILA) + 'px';
           el.style.display = '';
         }
       });
@@ -2162,9 +2185,9 @@ const ESTADO = {
 const ficha = $('ficha');
 function listaOrdenes(L) {
   return L.slice(0, 8).map(g => {
-    const conEst = CON_ESTADO.has(g.k), max = (conEst ? g.nMax : g.n) * CU[g.k].vida, danado = g.hp < g.n * CU[g.k].vida - .5;
+    const conEst = CON_ESTADO.has(g.k), max = conEst ? vidaRef(g) : g.n * CU[g.k].vida, danado = g.hp < g.n * CU[g.k].vida - .5;
     const perd = g.nMax > g.n ? ` · ${fmt(g.nMax - g.n)} ${g.nMax - g.n === 1 ? 'destruida' : 'destruidas'}` : '';
-    const nota = perd + (danado ? (!MECANICO(g.k) ? ' · heridos' : ahora() - (g.ult || 0) < 864e5 ? ' · reparación en espera' : ' · reparando') : '');
+    const nota = perd + (danado ? (!MECANICO(g.k) ? ' · heridos' : CU[g.k].repara_base ? (g.estado === 'base' ? ' · reparando' : ' · se reparan en su base') : ahora() - (g.ult || 0) < 864e5 ? ' · reparación en espera' : ' · reparando') : '');
     const c = CU[g.k], mmax = c.municion ? g.n * c.municion : 0;
     const mun = mmax ? ` · munición ${fmt(Math.floor(g.mun))}/${fmt(mmax)}${g.estado === 'base' && g.mun < mmax ? ' (rearmando)' : ''}` : '';
     return `<li><img src="${ICO[g.k].ico}" alt=""><div><b>${esc(nomU(g.k, g.n))} · ${fmt(g.n)}${esc(nota)}</b><span>${esc(ESTADO[g.estado](g) + mun)}</span>
@@ -2190,7 +2213,7 @@ function pintaOrdenes(soloLista) {
   const sinAtaque = [...new Set(L.filter(g => !CU[g.k].ataque).map(g => ICO[g.k].nom))];
   const nota = apuntando === 'atacar' ? 'Pulsa en el mapa (clic izquierdo o derecho) el punto que quieres atacar · Esc para cancelar.'
     : apuntando === 'mover' ? 'Pulsa en el mapa (clic izquierdo o derecho) el destino · Esc para cancelar.'
-    : sinAtaque.length ? `${sinAtaque.join(', ')} no combaten: no irán al ataque (sí pueden moverse).` : 'Clic derecho en el mapa para moverlas allí. Tropas y tanques van por carretera; barcos, por mar. pv = puntos de vida; lo mecánico se repara un 20 % al día y lo que llega al 0 % queda destruido.';
+    : sinAtaque.length ? `${sinAtaque.join(', ')} no combaten: no irán al ataque (sí pueden moverse).` : 'Clic derecho en el mapa para moverlas allí. Tropas y tanques van por carretera; barcos, por mar. pv = puntos de vida; lo mecánico se repara un 20 % al día (los aviones, un 50 % en su base) y lo que llega al 0 % queda destruido.';
   ficha.innerHTML = `${CERRAR}<div class="fi-cab"><img src="${ICO[tipos[0]].ico}" alt=""><div><b>${esc(titulo)}</b><span>${L.length === 1 ? 'Grupo seleccionado' : 'Pulsa con ⇧ o ⌘ para añadir o quitar grupos'}</span></div></div>
     <ul class="og">${listaOrdenes(L)}</ul>
     <label class="cant"><span>Unidades que actúan</span><input type="range" min="1" max="${total}" step="1" value="${CANT}" data-cant>
