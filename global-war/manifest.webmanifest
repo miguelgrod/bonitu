@@ -1,0 +1,16 @@
+{
+  "name": "Global War",
+  "short_name": "Global War",
+  "description": "Juego de estrategia de conquista mundial sobre un globo en 3D.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#02040a",
+  "theme_color": "#0b1220",
+  "icons": [
+    { "src": "icono_192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icono_512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

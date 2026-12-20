@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=85';
+const V = 'v=87';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -756,7 +756,7 @@ function objetivosPanel() {
 }
 function vigilaObjetivos() {
   if (!S.jugador || S.victoria || S.derrota) return; const o = progresoObj(), tipo = o.conq >= OBJ.conquistas ? 'militar' : o.ali >= OBJ.alianzas ? 'diplomática' : null; if (!tipo) return;
-  S.victoria = tipo; if (TJ && !TJ.pausa) pausar(true); sfx('entrega');
+  S.victoria = tipo; if (TJ && !TJ.pausa) pausar(true); sfx('entrega', { tipo: 'victoria', txt: `¡Victoria ${tipo}!` });
   const el = $('rendicion'), yo = S.jugador.pais;
   el.innerHTML = `${CERRAR}<div class="rd-cab"><span class="rd-fl">${bandera(yo)}</span><div><b>¡Victoria ${tipo}!</b><span>${esc(SOB.get(yo).nombre)} · comandante ${esc(S.jugador.nombre)}</span></div></div>
     <p>${tipo === 'militar' ? `Has conquistado ${o.conq} países.` : `Tienes ${o.ali} aliados a la vez.`} Puedes seguir jugando o empezar otra partida.</p>
@@ -838,8 +838,24 @@ function cajaFin(e) {
   if (!ids.size) return;
   for (const i of ids) SEL.add(i); CANT = 0; apuntar(false); pintaOrdenes(); dirty = true;
 }
+// Mantener pulsado (pantalla táctil): sobre un grupo, lo añade o quita de la selección; sobre el mapa, con unidades
+// seleccionadas, las mueve allí (como el clic derecho); sin selección, cuenta qué hay en ese punto
+let largo = null, largoHecho = false;
+function pulsacionLarga(x, y) {
+  largoHecho = true; vibra(20);
+  const u = unidadEn(x, y); if (u) { seleccionar(u, true); return; }
+  if (SEL.size) { const uv = pickUV(x, y); if (uv) { if (apuntando !== 'atacar') apuntando = 'mover'; ordenar('objetivo', toXYZ(...uv).normalize()); } return; }
+  infoToque(x, y);
+}
+function infoToque(x, y) {   // sin ratón no hay «hover»: la descripción sale al tocar, unos segundos
+  const t = describe(x, y); if (!t) return;
+  tip.textContent = t; tip.style.display = 'block'; tip.style.left = Math.max(8, Math.min(innerWidth - 268, x - 120)) + 'px'; tip.style.top = Math.max(8, y - 64) + 'px';
+  clearTimeout(infoToque.t); infoToque.t = setTimeout(() => { tip.style.display = 'none'; }, 3200);
+}
 canvas.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse' && e.button !== 0) return;   // el botón derecho marca destinos (menú contextual), no gira el globo
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  clearTimeout(largo); largoHecho = false;
+  if (e.pointerType === 'touch' && S.jugador) { const x = e.clientX, y = e.clientY; largo = setTimeout(() => { if (ptrs.size <= 1 && moved < 10) pulsacionLarga(x, y); }, 550); }   // el botón derecho marca destinos (menú contextual), no gira el globo
   if (e.shiftKey && e.pointerType === 'mouse' && S.jugador && !apuntando) { try { canvas.setPointerCapture(e.pointerId); } catch {} caja0 = { x: e.clientX, y: e.clientY }; return; }
   canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; parar(); cerrarFicha(); cerrarInst(); canvas.style.cursor = '';
   rastro = []; // muestras recientes del arrastre para calcular la velocidad al soltar
@@ -854,7 +870,7 @@ canvas.addEventListener('pointermove', e => {
     p.x = e.clientX; p.y = e.clientY; const [a, b] = [...ptrs.values()];
     S.zoom = pinch0.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch0.d; moved = 99; applyCam(); return;
   }
-  const dx = e.clientX - p.x, dy = e.clientY - p.y; moved += Math.abs(dx) + Math.abs(dy);
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; moved += Math.abs(dx) + Math.abs(dy); if (moved >= 10 || ptrs.size > 1) clearTimeout(largo);
   const degPx = THREE.MathUtils.radToDeg(2 * alt() * Math.tan(deg(FOV / 2)) / innerHeight / R);
   const dLon = -dx * degPx / Math.max(.2, Math.cos(deg(S.lat))), dLat = dy * degPx;
   S.lon += dLon; S.lat += dLat;
@@ -873,7 +889,8 @@ const up = e => {
   if (!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch0 = null; canvas.classList.remove('drag');
   if (ptrs.size === 1) rastro = []; // tras un pellizco, el dedo que queda no lanza inercia
-  if (e.type === 'pointerup' && ptrs.size === 0) moved < 6 ? click(e) : soltar();
+  clearTimeout(largo);
+  if (e.type === 'pointerup' && ptrs.size === 0) { if (largoHecho) { largoHecho = false; return; } moved < 6 ? click(e) : soltar(); }
 };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
 // Clic izquierdo selecciona unidades; clic derecho manda lo seleccionado a ese punto (si estabas en «Atacar», lo ataca).
@@ -998,6 +1015,7 @@ function click(e) {
   const ins = instalacionEn(e.clientX, e.clientY);
   if (ins) return abrirInst(ins, e.clientX, e.clientY);
   cerrarInst();
+  if (e.pointerType === 'touch') infoToque(e.clientX, e.clientY);
 
 }
 
@@ -1013,6 +1031,9 @@ function pintaVista() {
 $('vPol').onclick = () => setView('pol'); $('vRel').onclick = () => setView('rel');
 function pintaFoco() { for (const b of document.querySelectorAll('[data-foco]')) b.setAttribute('aria-pressed', (S.foco || 'todo') === b.dataset.foco); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-foco]'); if (b) { S.foco = b.dataset.foco; pintaFoco(); applyCam(); dirty = true; snap(); } const s = e.target.closest('#cSon'); if (s) { S.sonido = s.checked; snap(); } });
+document.addEventListener('click', e => { if (!e.target.closest('#pantallaBtn')) return; const d = document; d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); });
+document.addEventListener('fullscreenchange', () => { const b = $('pantallaBtn'); if (b) b.textContent = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa'; });
+if (!document.documentElement.requestFullscreen) $('pantallaBtn')?.remove();   // iPhone: se consigue añadiendo el juego a la pantalla de inicio
 document.addEventListener('change', e => { if (e.target.id === 'autoPausa') { S.autoPausa = e.target.checked; snap(); } });
 const layers = { cRoads: 'roads', cRiv: 'riv', cAir: 'air', cPort: 'port', cEn: 'energy', cSky: 'skyOn', cLab: 'labels', cCity: 'cities', cUrb: 'urb', cInd: 'ind' };
 function syncLayers() { for (const [id, k] of Object.entries(layers)) S[k] = $(id).checked; $('leg').hidden = !S.energy; shared.sky.value = S.skyOn ? 1 : 0; applyCam(); }
@@ -1554,7 +1575,7 @@ function mensajeDe(x, tono, a) {
   const L = REAC[tono], i = [...x].reduce((s, c) => s + c.charCodeAt(0), 0) % L.length, nom = p => SOB.get(p).nombre;
   const txt = L[i].replaceAll('{x}', nom(x)).replaceAll('{a}', nom(a)).replaceAll('{yo}', nom(S.jugador.pais)).replace(/^./, c => c.toUpperCase());
   const d = diplo(x); d.msgs.push({ de: 'ellos', txt, t: ahora() }); while (d.msgs.length > 60) d.msgs.shift();
-  d.nuevo = (d.nuevo || 0) + 1; pintaNuevos(); sfx('diplo'); if (!$('diplo').hidden && !diploOcupado) pintaDiplo();
+  d.nuevo = (d.nuevo || 0) + 1; pintaNuevos(); sfx('diplo', { txt: `${nom(x)} te escribe`, donde: { pais: x } }); if (!$('diplo').hidden && !diploOcupado) pintaDiplo();
   LOG.unshift({ t: ahora(), txt: `${nom(x)}: ${txt}`, tipo: tono === 'mediacion' || tono === 'gracias' ? 'bueno' : 'malo', cat: 'diplomacia', pais: x }); logNuevos++; pintaRegBtn();
   return txt;
 }
@@ -1634,14 +1655,38 @@ function pausaAuto(motivo) { if (S.autoPausa === false || !TJ || TJ.pausa || !S.
 // Sonido sintetizado (sin archivos): disparos, explosiones, avisos. Se activa tras el primer clic, como exigen los navegadores
 let AC = null; const sfxT = {};
 addEventListener('pointerdown', () => { if (!AC && window.AudioContext) AC = new AudioContext(); else AC?.resume?.(); }, { capture: true });
-function sfx(tipo) {
-  if (!AC || S.sonido === false || document.hidden) return;
+// Aviso visual de cada sonido: un cartel arriba (icono, qué pasa y, si tiene lugar, «Ver») y un destello del color del
+// suceso en el borde de la pantalla. Sale aunque el sonido esté apagado: así siempre se sabe qué ha pasado
+const SEN = { alarma: ['⚠️', '#ff453a'], nuclear: ['☢️', '#ffd60a'], diplo: ['✉️', '#0a84ff'], entrega: ['📦', '#30d158'], combate: ['💥', '#ff9f0a'], victoria: ['🏆', '#ffd60a'] };
+function senal(tipo, txt, donde) {
+  const [ic, col] = SEN[tipo] || SEN.alarma, el = $('senal'), f = $('destello');
+  el.style.setProperty('--c', col); f.style.setProperty('--c', col);
+  el.innerHTML = `<span>${ic}</span><b>${esc(txt)}</b>${donde ? '<i>Ver ›</i>' : ''}`; el._donde = donde || null; el.hidden = false;
+  for (const x of [el, f]) { x.classList.remove('on'); void x.offsetWidth; x.classList.add('on'); }
+  clearTimeout(senal.t); senal.t = setTimeout(() => { el.hidden = true; }, 4500);
+}
+$('senal').addEventListener('click', () => {
+  const d = $('senal')._donde; $('senal').hidden = true; if (!d) return;
+  if (d.pais) return select(d.pais, true);
+  const [lo, la] = uvToLonLat(...toUV(V3(d.pos || d))); animateTo({ lon: lo, lat: la, zoom: Math.max(7, S.zoom) });
+});
+// Combate que suena pero no se ve: un cartel lo dice (como mucho cada 12 s)
+function fueraDeVista(p) {
+  const v = V3(p).normalize(), s = v.clone().multiplyScalar(R + .3).project(camera), x = (s.x + 1) / 2 * innerWidth, y = (1 - s.y) / 2 * innerHeight;
+  return v.dot(camera.position.clone().normalize()) < .15 || x < 0 || x > innerWidth || y < 0 || y > innerHeight;
+}
+let senalComb = -Infinity;
+function sfx(tipo, info) {
+  if (info) senal(info.tipo || tipo, info.txt, info.donde);
+  if (document.hidden) return;
+  if (!AC || S.sonido === false) { if (tipo === 'alarma' || tipo === 'nuclear') vibra(tipo === 'alarma' ? [60, 60, 60] : [300, 100, 500]); return; }
   const now = AC.currentTime, min = { disparo: .09, explosion: .12 }[tipo] ?? .4; if (now - (sfxT[tipo] || -9) < min) return; sfxT[tipo] = now;
   const vol = AC.createGain(); vol.connect(AC.destination);
   const ruido = (dur, f0, f1, v) => { const b = AC.createBuffer(1, AC.sampleRate * dur, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const s = AC.createBufferSource(), fl = AC.createBiquadFilter(); s.buffer = b; fl.type = 'lowpass'; fl.frequency.setValueAtTime(f0, now); fl.frequency.exponentialRampToValueAtTime(f1, now + dur);
     vol.gain.setValueAtTime(v, now); vol.gain.exponentialRampToValueAtTime(.001, now + dur); s.connect(fl).connect(vol); s.start(now); };
   const tono = (fs, dur, v, onda = 'sine') => fs.forEach((f, i) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = onda; o.frequency.value = f; g.gain.setValueAtTime(0, now + i * dur); g.gain.linearRampToValueAtTime(v, now + i * dur + .02); g.gain.exponentialRampToValueAtTime(.001, now + (i + 1) * dur + .1); o.connect(g).connect(vol); vol.gain.value = 1; o.start(now + i * dur); o.stop(now + (i + 1) * dur + .15); });
+  if (tipo === 'alarma') vibra([60, 60, 60]); else if (tipo === 'nuclear') vibra([300, 100, 500]); else if (tipo === 'explosion') vibra(25);
   if (tipo === 'disparo') ruido(.12, 2500, 400, .05); else if (tipo === 'explosion') ruido(.7, 900, 60, .16); else if (tipo === 'nuclear') ruido(3.5, 500, 30, .5);
   else if (tipo === 'diplo') tono([660, 880], .14, .07); else if (tipo === 'entrega') tono([880, 1320], .1, .05); else if (tipo === 'alarma') tono([440, 330, 440, 330], .18, .08, 'square');
 }
@@ -1692,7 +1737,7 @@ function ofensiva(pais, t, P) {
   }
   if (!n) return;
   aviso(`${SOB.get(pais).nombre} lanza una ofensiva contra ${o.nombre}: ${k} ${k === 1 ? 'grupo' : 'grupos'} en camino`, 'malo', { pos: o.pos });
-  sfx('alarma'); pausaAuto(`${SOB.get(pais).nombre} te ataca en ${o.nombre}`); snap();
+  sfx('alarma', { txt: `${SOB.get(pais).nombre} ataca ${o.nombre}`, donde: { pos: o.pos } }); pausaAuto(`${SOB.get(pais).nombre} te ataca en ${o.nombre}`); snap();
 }
 // Asaltantes en posición: además de combatir con tus unidades (batalla), dañan tus instalaciones a su alcance
 function asaltos(E, t, dias) {
@@ -1716,7 +1761,7 @@ function represalia(r) {
   const t = ahora(), km = angKm(origen, V3(blanco.pos)), k = 'cabezas_nucleares';
   (S.vuelos ??= []).push({ k, n: 1, de: A3(origen), a: [...blanco.pos], sale: t, llega: t + Math.max(VUELO_MIN_H, km / CU[k].misil.vuelo_kmh) * 36e5, nombre: blanco.nombre, pais: yo, enemigo: r.pais });
   if (!S.guerra?.[r.pais]) { diplo(r.pais).estado = 'guerra'; guerra(r.pais, { porEllos: true }); }
-  aviso(`¡${x.nombre} lanza un misil nuclear contra ${blanco.nombre}!`, 'malo', { pos: blanco.pos }); sfx('alarma'); pausaAuto(`${x.nombre} ha lanzado un misil nuclear contra ti`);
+  aviso(`¡${x.nombre} lanza un misil nuclear contra ${blanco.nombre}!`, 'malo', { pos: blanco.pos }); sfx('alarma', { tipo: 'nuclear', txt: `Misil nuclear de ${x.nombre} hacia ${blanco.nombre}`, donde: { pos: blanco.pos } }); pausaAuto(`${x.nombre} ha lanzado un misil nuclear contra ti`);
 }
 function refuerzos(pais, hacia, atac) {
   const G = guerra(pais), t = ahora();
@@ -1825,7 +1870,7 @@ function vigilaSoberania() {
   }
   if (S.jugador && !S.derrota && S.ejercito && soberania(S.jugador.pais) <= RINDE) derrota();
   const sy = S.jugador && S.ejercito ? soberania(S.jugador.pais) : 1;
-  if (sy < .5 && !S.alerta50) { S.alerta50 = true; aviso(`Tu soberanía ha caído al ${fmt(sy * 100)} %: si baja del 15 %, tu país se rinde`, 'malo', { pais: S.jugador.pais }); sfx('alarma'); pausaAuto('tu soberanía ha caído por debajo del 50 %'); } else if (sy > .6) S.alerta50 = false;
+  if (sy < .5 && !S.alerta50) { S.alerta50 = true; aviso(`Tu soberanía ha caído al ${fmt(sy * 100)} %: si baja del 15 %, tu país se rinde`, 'malo', { pais: S.jugador.pais }); sfx('alarma', { txt: `Tu soberanía ha caído al ${fmt(sy * 100)} %`, donde: { pais: S.jugador.pais } }); pausaAuto('tu soberanía ha caído por debajo del 50 %'); } else if (sy > .6) S.alerta50 = false;
 }
 function rendicion(pais) {
   const G = guerra(pais), n = SOB.get(pais);
@@ -2065,7 +2110,7 @@ function catDe(txt) {
 function aviso(txt, tipo = '', donde = null) {
   LOG.unshift({ t: ahora(), txt, tipo, cat: catDe(txt), ...(donde?.pais ? { pais: donde.pais } : donde ? { pos: A3(donde.pos || donde) } : {}) }); if (LOG.length > 400) LOG.pop();
   logNuevos++; pintaRegBtn(); if (!$('registro').hidden) pintaRegistro();
-  if (tipo === 'malo' && /declara la guerra|entran en guerra|cumple su ultimátum/.test(txt)) { sfx('alarma'); pausaAuto(txt); }
+  if (tipo === 'malo' && /declara la guerra|entran en guerra|cumple su ultimátum/.test(txt)) { sfx('alarma', { txt, donde }); pausaAuto(txt); }
   const el = document.createElement('div'); el.className = 'aviso ' + tipo; el.textContent = txt;
   $('avisos').prepend(el); setTimeout(() => el.classList.add('fuera'), 5500); setTimeout(() => el.remove(), 6200);
   while ($('avisos').children.length > 4) $('avisos').lastChild.remove();
@@ -2267,7 +2312,7 @@ function modoBatalla(atac, M, recibido, dias) {
   const nos = atac.reduce((s, g) => s + g.hp, 0), nosMax = atac.reduce((s, g) => s + g.nMax * CU[g.k].vida, 0);
   if (!BAT.on) {
     Object.assign(BAT, { on: true, ini: now, nom: atac[0].objNom || atac[0].lugar, nos0: nosMax, ellos0: Math.max(M.ellos, 1), k: TJ.k || K_T, prev: now });
-    $('batalla').hidden = false; aviso(`¡Comienza la batalla en ${BAT.nom}!`, 'malo', atac[0].pos); sfx('alarma');
+    $('batalla').hidden = false; aviso(`¡Comienza la batalla en ${BAT.nom}!`, 'malo', atac[0].pos); sfx('alarma', { tipo: 'combate', txt: `Batalla en ${BAT.nom}`, donde: { pos: atac[0].pos } });
     $('batLog').innerHTML = ''; bajasPend.clear(); BAT.pais = null; $('batSobF').hidden = true;
   }
   BAT.ult = now; BAT.nos = nos; BAT.ellos = M.ellos; BAT.ellos0 = Math.max(BAT.ellos0, M.ellos); BAT.nos0 = Math.max(BAT.nos0, nosMax); BAT.sinMun = M.municionDias < .01;
@@ -2367,7 +2412,7 @@ function disparo(de, a, c, clase, inst) {
   FX.push({ el, p0, p1, t0: performance.now(), dur: src ? 900 + Math.random() * 700 : 350 + Math.random() * 250, gordo: inst || clase === 'mar' });
 }
 function explosion(p, gordo) {
-  if (gordo) sfx('explosion');
+  if (gordo) { const fuera = fueraDeVista(p.x !== undefined ? A3(p) : p), ya = performance.now(); sfx('explosion', fuera && ya - senalComb > 12000 && S.jugador ? (senalComb = ya, { tipo: 'combate', txt: 'Combate fuera de la vista', donde: { pos: p.x !== undefined ? A3(p) : p } }) : null); }
   const el = document.createElement('div'); el.className = 'fx-e' + (gordo ? ' g' : '');
   const src = gordo ? (Math.random() < .5 ? '32_bola_fuego_mediana' : '33_bola_fuego_grande') : '31_impacto_pequeno';
   el.innerHTML = `<img src="${EF + src}.svg" alt="">`; fxEl.appendChild(el);
@@ -2479,7 +2524,7 @@ function impacto(v) {
 }
 // Explosión nuclear: destello, bola de fuego, hongo y onda expansiva (en la posición del impacto)
 function hongo(p) {
-  sfx('nuclear');
+  sfx('nuclear', { txt: 'Explosión nuclear', donde: { pos: A3(p) } });
   const fx = (src, ms, cls, retraso = 0) => setTimeout(() => {
     const el = document.createElement('div'); el.className = 'fx-e ' + cls; el.innerHTML = `<img src="${EF + src}.svg" alt="">`; fxEl.appendChild(el);
     FX.push({ el, p0: p.clone(), p1: p.clone(), t0: performance.now(), dur: ms, exp: true });
@@ -2730,6 +2775,9 @@ function seleccionar(el, sumar) {
   else ids.forEach(i => SEL.add(i));
   CANT = 0; apuntar(false); pintaOrdenes(); dirty = true;
 }
+// Pantalla táctil (móvil o tableta): sin ratón ni teclado; cambia gestos, textos y ayuda
+const TACTIL = matchMedia('(pointer: coarse)').matches;
+const vibra = p => { if (TACTIL && S.vibra !== false) navigator.vibrate?.(p); };
 const sel = () => (S.ejercito?.g || []).filter(g => SEL.has(g.id) && g.n > 0);
 let CANT = 0; // unidades que recibirán la próxima orden (0 = todas)
 // Grupos guardados: Ctrl + número guarda la selección; el número la recupera y, pulsado otra vez, la centra en el mapa
@@ -2794,10 +2842,11 @@ function pintaOrdenes(soloLista) {
   const radio = defiende ? defiende.radio : (S.radioDef || 100);
   const misiles = L.some(g => ES_MISIL(g.k)), soloMisiles = L.every(g => ES_MISIL(g.k));
   const sinAtaque = [...new Set(L.filter(g => !CU[g.k].ataque && !ES_MISIL(g.k)).map(g => ICO[g.k].nom))];
+  const toca = TACTIL ? 'Toca' : 'Pulsa';
   const nota = apuntando === 'atacar' && misiles ? 'Pulsa en el mapa el objetivo del misil: el círculo rojo es su alcance · Esc para cancelar.' : apuntando === 'atacar' ? 'Pulsa en el mapa (clic izquierdo o derecho) el punto que quieres atacar · Esc para cancelar.'
-    : apuntando === 'mover' ? 'Pulsa en el mapa (clic izquierdo o derecho) el destino · Esc para cancelar.'
-    : sinAtaque.length ? `${sinAtaque.join(', ')} no combaten: no irán al ataque (sí pueden moverse).` : 'Clic derecho en el mapa para moverlas allí. Tropas y tanques van por carretera; barcos, por mar. pv = puntos de vida; lo mecánico se repara un 20 % al día (los aviones, un 50 % en su base) y lo que llega al 0 % queda destruido.';
-  ficha.innerHTML = `${CERRAR}<div class="fi-cab"><img src="${ICO[tipos[0]].ico}" alt=""><div><b>${esc(titulo)}</b><span>${L.length === 1 ? 'Grupo seleccionado' : 'Pulsa con ⇧ o ⌘ para añadir o quitar grupos'}</span></div></div>
+    : apuntando === 'mover' ? (TACTIL ? 'Toca en el mapa el destino.' : 'Pulsa en el mapa (clic izquierdo o derecho) el destino · Esc para cancelar.')
+    : sinAtaque.length ? `${sinAtaque.join(', ')} no combaten: no irán al ataque (sí pueden moverse).`   : TACTIL ? 'Mantén pulsado el mapa para moverlas allí (o toca «Mover» y el destino). Tropas y tanques van por carretera; barcos, por mar.' : 'Clic derecho en el mapa para moverlas allí. Tropas y tanques van por carretera; barcos, por mar. pv = puntos de vida; lo mecánico se repara un 20 % al día (los aviones, un 50 % en su base) y lo que llega al 0 % queda destruido.';
+  ficha.innerHTML = `${CERRAR}<div class="fi-cab"><img src="${ICO[tipos[0]].ico}" alt=""><div><b>${esc(titulo)}</b><span>${TACTIL ? (L.length === 1 ? 'Mantén pulsado otro grupo para añadirlo' : 'Mantén pulsado un grupo para añadirlo o quitarlo') : L.length === 1 ? 'Grupo seleccionado' : 'Pulsa con ⇧ o ⌘ para añadir o quitar grupos'}</span></div></div>
     <ul class="og">${listaOrdenes(L)}</ul>
     <label class="cant"><span>Unidades que actúan</span><input type="range" min="1" max="${total}" step="1" value="${CANT}" data-cant>
       <input type="number" min="1" max="${total}" value="${CANT}" data-cantn aria-label="Número de unidades"><b>de ${fmt(total)}</b></label>
@@ -2811,7 +2860,8 @@ function pintaOrdenes(soloLista) {
     ${VOLVER ? panelVolver(L) : ''}
     <label class="radio"><span>Radio de defensa</span><input type="range" min="0" max="3" step="0.01" value="${Math.log10(radio)}" data-radio><b>${fmt(radio)} km</b></label>
     <p class="note" id="ordNota">${nota}</p>`;
-  ficha.hidden = false;
+  ficha.hidden = false; ficha.classList.toggle('apunta', !!apuntando && MOVIL.matches);
+  if (apuntando && MOVIL.matches) ficha.insertAdjacentHTML('beforeend', '<button class="sec fi-cancela" data-cancela>Cancelar</button>');
 }
 // Opciones de «Volver a base»: la más cercana, la de origen o un traslado a otra
 function panelVolver(L) {
@@ -2828,7 +2878,7 @@ ficha.addEventListener('change', e => {
   if ('tras' in t.dataset && t.value) { const b = [...new Set(sel().map(g => DOM_DE[g.k]))].flatMap(misBases).find(b => b.id === t.value); if (b) volverABase(b); }
   if ('vuelta' in t.dataset) { for (const g of sel()) g.vuelta = t.value; S.vuelta = t.value; snap(); }
 });
-function apuntar(modo) { apuntando = modo || false; canvas.classList.toggle('apunta', !!apuntando); }
+function apuntar(modo) { apuntando = modo || false; canvas.classList.toggle('apunta', !!apuntando); if (!apuntando) ficha.classList.remove('apunta'); }
 // Nombre de un punto: la ciudad más cercana a menos de 80 km, o el país / las aguas
 function nombreLugar(p) {
   let best = null, bd = 80;
@@ -2908,6 +2958,7 @@ function ordenar(o, extra, conf) {
 }
 ficha.addEventListener('click', e => {
   if (e.target.closest('.cerrar')) { SEL.clear(); pintaOrdenes(); dirty = true; return; }
+  if (e.target.closest('[data-cancela]')) { apuntar(false); pintaOrdenes(); return; }
   const vb = e.target.closest('[data-vb]'); if (vb) { volverABase(vb.dataset.vb); return; }
   const b = e.target.closest('[data-o]'); if (!b) return;
   if (b.dataset.o === 'base') { VOLVER = !VOLVER; pintaOrdenes(); return; }
@@ -3219,7 +3270,7 @@ function entregar(p) {
   if (g) { g.n += p.n; g.nMax += p.n; g.hp += p.n * c.vida; if (c.municion) g.mun = (g.mun || 0) + p.n * c.municion; }
   else E.g.push({ id: ++E.sig, k: p.k, n: p.n, nMax: p.n, hp: p.n * c.vida, base: pos, pos: [...pos], lugar: b.nombre, estado: 'base', obj: null, objNom: '', radio: 100, mun: c.municion ? p.n * c.municion : undefined });
   E.max += p.n * c.vida;
-  aviso(`Entregado: ${fmt(p.n)} ${nomUds(p.k, p.n)} en ${b.nombre}`, 'bueno', pos); sfx('entrega');
+  aviso(`Entregado: ${fmt(p.n)} ${nomUds(p.k, p.n)} en ${b.nombre}`, 'bueno', pos); sfx('entrega', { txt: `Entregado: ${fmt(p.n)} ${nomUds(p.k, p.n)} en ${b.nombre}`, donde: { pos } });
   descubre(V3(pos), VISION(p.k)); dirty = true;
 }
 function comprar(k, n) {
@@ -3520,7 +3571,7 @@ function pintaDiplo() {
     <div class="dl-lista">${[...abiertos].map(chip).join('')}</div>
     <div class="dl-conv">${conv}</div>`;
   const m = $('dMsgs'); if (m) m.scrollTop = m.scrollHeight;
-  if ($('dTxt')) { $('dTxt').value = borrador; if (!diploOcupado && sel) $('dTxt').focus({ preventScroll: true }); }
+  if ($('dTxt')) { $('dTxt').value = borrador; if (!diploOcupado && sel && !TACTIL) $('dTxt').focus({ preventScroll: true }); }   // en móvil, sin abrir el teclado
 }
 $('diplo').addEventListener('click', e => {
   if (e.target.closest('.cerrar')) { $('diplo').hidden = true; return; }
@@ -3543,6 +3594,12 @@ const TUTO = [
   ['El tiempo', '<b>Espacio</b> pausa el juego; el botón ×1 cambia la velocidad (×2, ×5). Ante sucesos graves el juego <b>se pausa solo</b> (se desactiva en el calendario).', 'relojBox'],
   ['Registro y ayuda', 'La <b>campana</b> guarda todo lo que pasa; pulsa un suceso para ir a él. El botón <b>?</b> abre la ayuda y repite este recorrido. ¡Suerte!', 'regBtn'],
 ];
+if (TACTIL) {   // en pantallas táctiles, los pasos que hablan de ratón y teclado cambian
+  TUTO[1][1] = 'Los iconos con tu bandera son tuyos. <b>Toca</b> un grupo para seleccionarlo y <b>mantén pulsado</b> otro para añadirlo. En «Militar» tienes la lista de todos tus grupos.';
+  TUTO[2][1] = 'Con unidades seleccionadas, <b>mantén pulsado el mapa</b> para moverlas allí; si es una de tus bases, se trasladan. En el panel de órdenes: <b>Atacar</b> (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base. <b>Tocar</b> cualquier cosa del mapa te dice qué es.';
+  TUTO[5][1] = 'El botón de pausa para el juego y ×1 cambia la velocidad (×2, ×5). Ante sucesos graves el juego <b>se pausa solo</b> y el móvil vibra (se desactiva en el calendario).';
+  TUTO[6][1] = 'La <b>campana</b> guarda todo lo que pasa; toca un suceso para ir a él. El botón <b>?</b> abre la ayuda y repite este recorrido. Añade el juego a la pantalla de inicio para jugar a pantalla completa. ¡Suerte!';
+}
 let tutoPaso = 0;
 function tutorial(on = true, paso = 0) {
   document.querySelectorAll('.resalta').forEach(e => e.classList.remove('resalta'));
@@ -3554,11 +3611,15 @@ function tutorial(on = true, paso = 0) {
 $('tuto').addEventListener('click', e => { const b = e.target.closest('[data-tu]'); if (!b) return; if (b.dataset.tu === 'fin' || (b.dataset.tu === '1' && tutoPaso === TUTO.length - 1)) tutorial(false); else tutorial(true, tutoPaso + +b.dataset.tu); });
 function pintaAyuda() {
   $('ayuda').innerHTML = `${CERRAR}<h2>Ayuda</h2>
-    <h3>Ratón y teclado</h3><dl class="ay-t">
+    ${TACTIL ? `<h3>Gestos</h3><dl class="ay-t">
+      <dt>Tocar</dt><dd>Selecciona un grupo, abre una instalación o un país (su nombre) y te dice qué hay en ese punto</dd><dt>Mantener pulsado un grupo</dt><dd>Lo añade o lo quita de la selección</dd>
+      <dt>Mantener pulsado el mapa</dt><dd>Mueve lo seleccionado allí; sobre una base tuya, se traslada</dd><dt>Arrastrar</dt><dd>Gira el globo</dd><dt>Pellizcar</dt><dd>Acerca o aleja</dd>
+      <dt>Militar</dt><dd>Lista de tus grupos: tócalos para seleccionarlos y verlos</dd></dl>
+      <p class="note">Para jugar a pantalla completa, añade el juego a la pantalla de inicio (en iPhone: Compartir → Añadir a pantalla de inicio).</p>` : `<h3>Ratón y teclado</h3><dl class="ay-t">
       <dt>Clic</dt><dd>Selecciona unidades, instalaciones o un país (pulsando su nombre)</dd><dt>⇧ + clic</dt><dd>Añade o quita grupos de la selección</dd>
       <dt>⇧ + arrastrar</dt><dd>Selecciona con un recuadro</dd><dt>Clic derecho</dt><dd>Mueve lo seleccionado; sobre una base tuya, se traslada allí</dd>
       <dt>Ctrl + 1…9</dt><dd>Guarda la selección como grupo</dd><dt>1…9</dt><dd>Recupera ese grupo (dos veces: lo centra en el mapa)</dd>
-      <dt>Espacio</dt><dd>Pausa o reanuda</dd><dt>Esc</dt><dd>Cierra lo último abierto o cancela la orden</dd><dt>+ / − y flechas</dt><dd>Zoom y desplazamiento</dd></dl>
+      <dt>Espacio</dt><dd>Pausa o reanuda</dd><dt>Esc</dt><dd>Cierra lo último abierto o cancela la orden</dd><dt>+ / − y flechas</dt><dd>Zoom y desplazamiento</dd></dl>`}
     <h3>Cómo se juega</h3><ul class="ay-l">
       <li><b>Objetivos</b>: victoria militar (conquista países) o diplomática (reúne aliados); los tienes en la ficha de tu país.</li>
       <li><b>Combate</b>: cada unidad tiene vida, ataque, alcance y munición; las batallas duran cerca de un minuto.</li>
