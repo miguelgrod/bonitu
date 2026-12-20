@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=87';
+const V = 'v=88';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1653,6 +1653,31 @@ $('regBtn').onclick = () => { const el = $('registro'); el.hidden = !el.hidden; 
 // Pausa automática ante sucesos graves (se puede desactivar en el calendario)
 function pausaAuto(motivo) { if (S.autoPausa === false || !TJ || TJ.pausa || !S.jugador) return; pausar(true); setTimeout(() => aviso('Pausa automática: ' + motivo.replace(/^./, c => c.toLowerCase()), 'malo'), 0); }
 // Sonido sintetizado (sin archivos): disparos, explosiones, avisos. Se activa tras el primer clic, como exigen los navegadores
+// Música de fondo (web/musica/tema.mp3, generada con Magnific): arranca con el primer toque o clic, como exige el navegador,
+// en bucle y con fundido; se silencia con el botón de la barra o en «Mapa» y la preferencia se guarda en este navegador
+const MUSICA = new Audio(`musica/tema.mp3?${V}`); MUSICA.loop = true; MUSICA.preload = 'none'; MUSICA.volume = 0;
+const MUS_VOL = .32;
+let musicaOn = (() => { try { return localStorage.getItem('gw.musica') !== 'no'; } catch { return true; } })(), musicaFundido = null;
+function fundeMusica(a) {
+  clearInterval(musicaFundido);
+  if (a > 0 && MUSICA.paused) MUSICA.play().catch(() => {});
+  musicaFundido = setInterval(() => {
+    const v = MUSICA.volume + (a > MUSICA.volume ? .02 : -.03); MUSICA.volume = Math.max(0, Math.min(1, a > MUSICA.volume ? Math.min(v, a) : Math.max(v, a)));
+    if (Math.abs(MUSICA.volume - a) < .005) { clearInterval(musicaFundido); if (a === 0) MUSICA.pause(); }
+  }, 60);
+}
+function pintaMusica() {
+  const b = $('musicaBtn'); if (b) { b.classList.toggle('off', !musicaOn); b.title = musicaOn ? 'Silenciar la música' : 'Activar la música'; b.setAttribute('aria-pressed', musicaOn); }
+  const c = $('cMus'); if (c) c.checked = musicaOn;
+}
+function musica(on = !musicaOn) {
+  musicaOn = on; try { localStorage.setItem('gw.musica', on ? 'si' : 'no'); } catch {}
+  fundeMusica(on && !document.hidden ? MUS_VOL : 0); pintaMusica();
+}
+addEventListener('pointerdown', () => { if (musicaOn && MUSICA.paused) fundeMusica(MUS_VOL); }, { capture: true });
+document.addEventListener('visibilitychange', () => { if (musicaOn) fundeMusica(document.hidden ? 0 : MUS_VOL); });
+document.addEventListener('click', e => { if (e.target.closest('#musicaBtn')) musica(); });
+document.addEventListener('change', e => { if (e.target.id === 'cMus') musica(e.target.checked); });
 let AC = null; const sfxT = {};
 addEventListener('pointerdown', () => { if (!AC && window.AudioContext) AC = new AudioContext(); else AC?.resume?.(); }, { capture: true });
 // Aviso visual de cada sonido: un cartel arriba (icono, qué pasa y, si tiene lugar, «Ver») y un destello del color del
@@ -3749,7 +3774,7 @@ function start(d) {
   if (!SOB.has(S.jugador?.pais)) S.jugador = null;
   if (S.conquistas && Object.keys(S.conquistas).length) aplicaConquistas();
   if (S.jugador && S.tiempo) { iniciarTiempo(S.tiempo); iniciarNiebla(); iniciarDiplomacia(); } // el reloj y lo descubierto siguen donde estaban al recargar el artefacto
-  pintaYo(); pintaNuevos(); pintaVel(); pintaFoco(); $('cSon').checked = S.sonido !== false; modoPartida(S.jugador ? 'fin' : 'inicio');
+  pintaYo(); pintaNuevos(); pintaVel(); pintaMusica(); pintaFoco(); $('cSon').checked = S.sonido !== false; modoPartida(S.jugador ? 'fin' : 'inicio');
   let last = 0;
   renderer.setAnimationLoop(now => {
     if (anim) anim(now); inercia(now); tickEjercito(); subeNiebla(now); pintaBatalla(now); pintaEfectos(now); pintaSatelites(); pintaVuelos();
