@@ -294,6 +294,11 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #load>div{width:min(380px,84vw);padding:20px 22px 16px;border-radius:24px;background:rgba(12,14,20,.55);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
   border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 14px 40px rgba(0,0,0,.5)}
 #load h1{margin-bottom:12px}#load .meter{height:6px}
+#load{grid-template-rows:auto auto;align-content:center;gap:18px}.logo-carga{width:min(380px,72vw);height:auto;justify-self:center;filter:drop-shadow(0 10px 30px rgba(0,0,0,.6))}
+@media(max-height:620px){.logo-carga{width:min(220px,40vh)}}
+#titBox.logo{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0;margin:-8px 0 -10px -4px}
+#titBox.logo img{display:block;width:auto;height:72px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.55))}
+.solo-lector{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .note{color:var(--mute);font-size:12px;margin-top:10px}
 #leg{position:fixed;left:14px;bottom:72px;display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:20px}
 #leg[hidden]{display:none}
@@ -424,7 +429,7 @@ body.arrastrando .mov{transition:none;animation:none}
   .bar{top:calc(10px + env(safe-area-inset-top,0px));left:10px;right:10px;flex-wrap:nowrap;gap:8px;z-index:4}
   body:not(.en-partida):has(#velo[hidden]) .bar{z-index:7}   /* al elegir país, el buscador se abre por encima de la tarjeta */
   .bar .box{padding:3px}
-  #titBox h1{padding:12px 14px;font-size:18px}
+  #titBox h1{padding:0;font-size:18px}#titBox.logo img{height:56px}
   #supM{display:flex;margin-left:auto}
   #supM button,#pausa.ico{width:44px;height:44px;padding:0;display:grid;place-items:center}
   #supM svg{width:21px;height:21px}
@@ -469,7 +474,7 @@ body.arrastrando .mov{transition:none;animation:none}
 </style>
 </head>
 <body>
-<div id="load"><div><h1>Cargando Global War…</h1><div class="meter"><i id="lp" style="width:0"></i></div><p id="lt" class="note">Preparando texturas</p></div></div>
+<div id="load"><img class="logo-carga" src="logo.webp?v=85" alt="Global War" width="640" height="660"><div><h1>Cargando…</h1><div class="meter"><i id="lp" style="width:0"></i></div><p id="lt" class="note">Preparando texturas</p></div></div>
 <canvas id="gl"></canvas>
 <div id="labels"></div>
 <div id="unidades"></div>
@@ -498,7 +503,7 @@ body.arrastrando .mov{transition:none;animation:none}
 <div id="tienda" class="box panel-d" role="dialog" aria-label="Tienda militar" hidden></div>
 <div id="diplo" class="box panel-d" role="dialog" aria-label="Diplomacia" hidden></div>
 <div class="bar">
-  <div class="box" id="titBox"><h1>Global War</h1></div>
+  <div class="box logo" id="titBox"><h1><img src="logo_p.webp?v=85" alt="" width="192" height="198"><span class="solo-lector">Global War</span></h1></div>
   <div class="box" id="yoBox" hidden><button id="yo" title="Ir a tu país"></button></div>
   <div class="menu" id="relojBox" hidden>
     <div class="box seg"><button id="pausa" class="ico"></button><button id="velBtn" class="vel">×1</button><button id="fechaBtn" aria-expanded="false" aria-controls="cal" title="Calendario">
@@ -581,6 +586,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=84"></script>
+<script type="module" src="app.js?v=85"></script>
 </body>
 </html>
