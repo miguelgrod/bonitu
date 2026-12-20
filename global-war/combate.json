@@ -39,6 +39,8 @@
     "central_electrica": {"vida_base": 500, "vida_por_mw": 3, "nuclear_x": 3, "nota": "una nuclear de 1000 MW: (500 + 3000) × 3 = 10 500"}
   },
   "economia": {"crecimiento_anual": 0.01, "fondos_iniciales_meses": 1, "usd_por_mw": 20000, "nota": "El presupuesto de defensa de cada país crece un 1 % cada año de juego y se ingresa poco a poco en sus fondos; las centrales eléctricas en pie aportan usd_por_mw dólares al año por MW, sean del tipo que sean, y al conquistar un país se suma el suyo; con ellos se compra en la tienda. Fondos iniciales: 1 mes de presupuesto."},
+  "objetivos": {"nota": "Victoria militar: conquistar este número de países. Victoria diplomática: tener a la vez este número de aliados.", "conquistas": 3, "alianzas": 6},
+  "ia": {"nota": "Ofensivas de los países en guerra contigo: cada cuántas horas de juego lo valoran (más pronto cuanto más belicosos), qué parte de cada guarnición mandan como mucho y cuánto dura un asalto. Las potencias nucleares responden a un ataque nuclear con uno propio tras retraso_nuclear_h.", "cada_h": 18, "primera_h": 6, "parte": 0.45, "asalto_h": 24, "aire_km": 2500, "tierra_km": 600, "mar_km": 1500, "retraso_nuclear_h": 1},
   "bases": {"nota": "Bases militares en países conquistados: precio_musd, millones de dólares; construccion_h, horas de juego; separacion_km, distancia mínima entre ellas; mar_km, distancia máxima al mar para admitir barcos.", "precio_musd": 500, "construccion_h": 24, "separacion_km": 15, "mar_km": 15},
   "satelites": {"nota": "Satélites espía: precio_musd, millones de dólares por lanzamiento; lanzamiento_h, horas de juego hasta sobrevolar el país elegido; redirigir_h, horas para pasar a otro país.", "precio_musd": 300, "lanzamiento_h": 6, "redirigir_h": 2},
   "tienda": {

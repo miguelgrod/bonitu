@@ -164,6 +164,28 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #diploBtn{position:relative}#diploBtn[data-n]::after{content:attr(data-n);position:absolute;top:-3px;right:-2px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#ff453a;color:#fff;font:700 10.5px/17px var(--font);text-align:center}
 .dl-c em{font:700 10.5px/16px var(--font);min-width:16px;padding:0 4px;box-sizing:border-box;text-align:center;border-radius:999px;background:#ff453a;color:#fff;margin-left:4px}
 .ud.enemigo b{background:#3a3a3c}
+.vel{min-width:34px;font:700 12.5px var(--font);font-variant-numeric:tabular-nums}
+.foco{display:flex;gap:4px;margin:6px 0 2px}.foco button{flex:1;min-height:28px;padding:0 6px;border-radius:9px;border:0;background:rgba(255,255,255,.08);color:var(--mute);font:500 12px var(--font);cursor:pointer}.foco button[aria-pressed=true]{background:rgba(10,132,255,.85);color:#fff}
+#velo2{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.45)}#velo2[hidden]{display:none}
+#confirma{position:fixed;z-index:9;left:50%;top:32%;transform:translateX(-50%);width:min(400px,calc(100vw - 28px));padding:18px;border-radius:24px;background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(22,18,20,.92)}
+#confirma[hidden]{display:none}#confirma b{display:block;font:700 18px var(--font)}#confirma p{margin:8px 0 14px;font-size:13.5px;color:var(--mute);line-height:1.45}#confirma p b{display:inline;font:600 13.5px var(--font);color:var(--ink)}
+#confirma .acc{display:flex;gap:8px;justify-content:flex-end}#confirma .acc button{min-height:36px;padding:0 16px}.peligro{background:#ff453a!important;color:#fff!important}
+#tuto{position:fixed;z-index:9;left:50%;bottom:90px;transform:translateX(-50%);width:min(440px,calc(100vw - 28px));padding:16px 18px;border-radius:24px;background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05)),rgba(14,22,36,.9)}
+#tuto[hidden]{display:none}#tuto b{display:block;font:700 18px var(--font);margin:2px 0 6px}#tuto p{margin:0 0 12px;font-size:13.5px;line-height:1.5;color:var(--mute)}#tuto p b{display:inline;font:600 13.5px var(--font);color:var(--ink);margin:0}
+#tuto .tu-n{font-size:11.5px;color:#64d2ff;font-weight:600}#tuto .acc{display:flex;gap:8px;justify-content:flex-end}#tuto .acc button{min-height:34px;padding:0 14px}#tuto [data-tu=fin]{margin-right:auto}
+.resalta{box-shadow:0 0 0 3px #ffd60a,0 0 22px rgba(255,214,10,.7)!important;animation:resalta 1.2s ease-in-out infinite}@keyframes resalta{50%{box-shadow:0 0 0 3px rgba(255,214,10,.4),0 0 8px rgba(255,214,10,.3)}}
+#regBtn,#ayudaBtn{position:relative}#regBtn[data-n]::after{content:attr(data-n);position:absolute;top:-3px;right:-2px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#ff453a;color:#fff;font:700 10.5px/17px var(--font);text-align:center}
+#ayudaBtn{font:700 15px var(--font);min-width:34px}
+.rg-f{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.rg-f em{font-style:normal;opacity:.7;margin-left:3px}
+.rg-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}.rg-l li{display:grid;grid-template-columns:70px 1fr 12px;gap:8px;align-items:baseline;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.04);border-left:3px solid rgba(255,255,255,.25)}
+.rg-l li[data-i]{cursor:pointer}.rg-l li[data-i]:hover{background:rgba(255,255,255,.1)}.rg-l li.bueno{border-color:#30d158}.rg-l li.malo{border-color:#ff453a}
+.rg-l span{font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}.rg-l p{margin:0;font-size:12.5px;line-height:1.35}.rg-l i{font-style:normal;color:var(--mute)}
+.ay-t{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px;margin:0 0 6px}.ay-t dt{font-weight:600;white-space:nowrap}.ay-t dd{margin:0;color:var(--mute)}.ay-l{margin:0 0 12px;padding-left:18px;font-size:13px;color:var(--mute);line-height:1.5}.ay-l b{color:var(--ink)}
+.obj{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin:0;padding:10px 12px;background:rgba(255,255,255,.06);border-radius:16px}.obj dt{font-size:12.5px;color:var(--mute)}.obj dd{margin:0;text-align:right;font:600 12.5px var(--font)}.obj dd.b{grid-column:1/-1;margin-bottom:6px}.obj .meter{height:6px}
+.cal-ap{display:flex;align-items:center;gap:6px;justify-content:flex-end;font-size:12px}
+#reaccion{top:auto!important;bottom:76px}#reaccion.plegado ul{display:none}#reaccion.plegado{width:auto;max-width:340px}#reaccion .rd-cab{cursor:pointer}
+#batalla .bt-log{max-height:62px;overflow:hidden;transition:max-height .2s}#batalla:hover .bt-log{max-height:260px;overflow:auto}
+#recuadro{position:fixed;z-index:3;border:1.5px solid #ffd60a;background:rgba(255,214,10,.12);pointer-events:none;border-radius:4px}#recuadro[hidden]{display:none}
 .ud.sel{--c:#ffd60a}
 .ud.sel img{filter:brightness(var(--b)) contrast(1.12) drop-shadow(0 0 1px var(--c)) drop-shadow(0 0 1.5px var(--c)) drop-shadow(0 0 6px var(--c))}
 #gl.apunta{cursor:crosshair}
@@ -199,6 +221,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .bt-log .tx{flex:1}
 .bt-log .h{flex:none;color:var(--mute);font-size:11px;font-variant-numeric:tabular-nums}
 #relojBox.lento #fechaTxt{color:#ff6b5f}
+#estelas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}#estelas polyline{fill:none;stroke:#ffb340;stroke-width:2.4;stroke-linecap:round;stroke-dasharray:1 5;opacity:.9;filter:drop-shadow(0 0 3px rgba(255,160,40,.8))}#estelas polyline.nuc{stroke:#ffd60a;stroke-width:3}
+.fz-g li{cursor:pointer}.fz-g li.sel{background:rgba(255,214,10,.18)}.fz-g span{flex:1;min-width:0;display:flex;flex-direction:column}.fz-g b{font:600 13px var(--font);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fz-g i{font-style:normal;font-size:11.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #efectos{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2}
 .fx-p,.fx-t,.fx-e{position:absolute;left:0;top:0;will-change:transform}
 .fx-p img{width:22px;height:22px;display:block;filter:drop-shadow(0 0 4px rgba(255,200,80,.8))}
@@ -308,7 +332,12 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .ti-l input{width:64px;min-height:30px;padding:0 8px;border-radius:10px;background:var(--glass);font-variant-numeric:tabular-nums}
 .ti-l button{min-height:30px;padding:0 10px;font-size:12px;white-space:nowrap}
 .ti-l button:disabled{opacity:.45;cursor:default}
-.ti-ped li{display:flex;align-items:center;gap:8px;font-size:12.5px}.ti-ped img{width:24px;height:24px}.ti-ped span{flex:1}.ti-ped b{font:600 12px var(--font);color:var(--mute)}
+.ti-ped li{display:flex;align-items:center;gap:8px;font-size:12.5px}.ti-ped img{width:24px;height:24px}.ti-ped li>div{flex:1;min-width:0}.ti-ped span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ti-ped b{font:600 12px var(--font);color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pg{display:block;height:5px;margin-top:3px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}.pg s{display:block;height:100%;border-radius:999px;text-decoration:none;background:linear-gradient(90deg,#0a84ff,#64d2ff);transition:width 1s linear}
+#enCamino{position:fixed;z-index:3;left:14px;top:var(--barH,76px);width:min(270px,calc(100vw - 28px));padding:9px 11px;border-radius:18px;text-align:left;color:var(--ink);font:inherit;cursor:pointer;
+  background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.03)),rgba(16,18,24,.6)}#enCamino[hidden]{display:none}
+#enCamino>b{display:flex;align-items:center;gap:6px;font:600 12px var(--font);text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin-bottom:5px}#enCamino em{font-style:normal;color:var(--ink);background:rgba(255,255,255,.14);border-radius:999px;padding:0 6px}
+#enCamino .ti-ped{gap:5px}#enCamino .mas{display:block;margin-top:4px;font-size:11px;color:var(--mute)}
 .dl-modo{margin:-4px 0 8px}
 .dl-ia{display:inline-flex;align-items:center;gap:6px;margin-left:6px;cursor:pointer;color:var(--ink)}
 .dl-ctx{margin:8px 0 0;font-size:12px}
@@ -400,6 +429,9 @@ body.arrastrando .mov{transition:none;animation:none}
   #supM button,#pausa.ico{width:44px;height:44px;padding:0;display:grid;place-items:center}
   #supM svg{width:21px;height:21px}
   #supM button span,body:not(.en-partida) #tiendaBtn{display:none!important}
+  #enCamino{top:auto;bottom:calc(var(--navH) + 52px);width:auto;max-width:calc(100vw - 20px);left:10px;padding:7px 10px}#enCamino .ti-ped li:nth-child(n+2),#enCamino .mas{display:none}body:has(#info:not([hidden])) #enCamino,body:has(#ficha:not([hidden])) #enCamino{display:none}#enCamino>b{margin-bottom:3px}
+  #reaccion{left:10px;right:10px;width:auto;bottom:calc(var(--navH) + 8px);max-height:46vh}
+  #tuto{bottom:calc(var(--navH) + 12px)}
   #fechaBtn{min-height:44px;padding:0 12px 0 6px}
   #fechaTxt{min-width:0;white-space:nowrap}
   #buscaBox{display:none;position:fixed;z-index:4;top:var(--barH,70px);left:10px;right:10px;padding:8px;gap:8px;flex-wrap:wrap;
@@ -443,6 +475,7 @@ body.arrastrando .mov{transition:none;animation:none}
 <div id="unidades"></div>
 <div id="ficha" class="box" role="dialog" aria-label="Órdenes" hidden></div>
 <div id="avisos" aria-live="polite"></div>
+<svg id="estelas" aria-hidden="true"></svg>
 <div id="efectos" aria-hidden="true"></div>
 <div id="batalla" class="box" role="status" hidden>
   <div class="bt-cab"><b id="batTit">Batalla</b><button id="batIr" class="sec">Ver</button></div>
@@ -452,16 +485,23 @@ body.arrastrando .mov{transition:none;animation:none}
   <div class="bt-prog"><i><s id="batProg"></s></i><span id="batRit"></span></div>
   <ol id="batLog" class="bt-log" aria-label="Bajas" aria-live="polite"></ol>
 </div>
+<button id="enCamino" class="box" title="Pedidos de la tienda: pulsa para abrirla" hidden></button>
 <div id="instFicha" class="box" role="dialog" aria-label="Instalación" hidden></div>
 <div id="rendicion" class="box" role="alertdialog" aria-label="Rendición" hidden></div>
 <div id="reaccion" class="box" role="dialog" aria-label="Reacciones diplomáticas" hidden></div>
+<div id="registro" class="box panel-d" role="dialog" aria-label="Registro de sucesos" hidden></div>
+<div id="ayuda" class="box panel-d" role="dialog" aria-label="Ayuda" hidden></div>
+<div id="velo2" hidden></div>
+<div id="confirma" class="box" role="alertdialog" aria-label="Confirmar" hidden></div>
+<div id="tuto" class="box" role="dialog" aria-label="Recorrido" hidden></div>
+<div id="recuadro" hidden></div>
 <div id="tienda" class="box panel-d" role="dialog" aria-label="Tienda militar" hidden></div>
 <div id="diplo" class="box panel-d" role="dialog" aria-label="Diplomacia" hidden></div>
 <div class="bar">
   <div class="box" id="titBox"><h1>Global War</h1></div>
   <div class="box" id="yoBox" hidden><button id="yo" title="Ir a tu país"></button></div>
   <div class="menu" id="relojBox" hidden>
-    <div class="box seg"><button id="pausa" class="ico"></button><button id="fechaBtn" aria-expanded="false" aria-controls="cal" title="Calendario">
+    <div class="box seg"><button id="pausa" class="ico"></button><button id="velBtn" class="vel">×1</button><button id="fechaBtn" aria-expanded="false" aria-controls="cal" title="Calendario">
       <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.8" width="13" height="11.7" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.5 6.5h13M5 1.2v3M11 1.2v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
       <span id="fechaTxt"></span></button></div>
     <div class="box desp" id="cal" hidden></div>
@@ -487,6 +527,8 @@ body.arrastrando .mov{transition:none;animation:none}
     <label><input type="checkbox" id="cSky" checked>Espacio aéreo</label>
     <label><input type="checkbox" id="cLab" checked>Nombres</label>
     <label><input type="checkbox" id="cCity">Ciudades</label>
+    <div class="foco" role="group" aria-label="Qué ver"><button data-foco="todo">Todo</button><button data-foco="militar">Militar</button><button data-foco="economia">Economía</button></div>
+    <label><input type="checkbox" id="cSon" checked>Sonido</label>
   </div>
   </div>
   <div class="menu">
@@ -500,6 +542,8 @@ body.arrastrando .mov{transition:none;animation:none}
   <div class="box seg" id="opsBox" hidden>
     <button id="tiendaBtn" aria-label="Tienda" title="Comprar armas y equipamiento con tu presupuesto de defensa"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h1.8l1.6 7.4h7.1L14 5H4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="6.2" cy="13" r="1.2" fill="currentColor"/><circle cx="11.6" cy="13" r="1.2" fill="currentColor"/></svg><span>Tienda</span></button>
     <button id="diploBtn" title="Conversaciones con otros países"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h8.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H6L3.5 12.5V10.5H2A1.5 1.5 0 0 1 .5 9V5A1.5 1.5 0 0 1 2 3.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M13.5 6h.5a1.5 1.5 0 0 1 1.5 1.5v3.5A1.5 1.5 0 0 1 14 12.5h-.5v2l-2.2-2H8.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg> Diplomacia</button>
+    <button id="regBtn" title="Registro de sucesos: todo lo que ha pasado"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6a4.3 4.3 0 0 0-4.3 4.3v2.6L2.3 11h11.4l-1.4-2.5V5.9A4.3 4.3 0 0 0 8 1.6zM6.4 12.6a1.7 1.7 0 0 0 3.2 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg><span> Registro</span></button>
+    <button id="ayudaBtn" title="Ayuda y controles" aria-label="Ayuda">?</button>
   </div>
   <div class="box seg" id="supM"><button id="lupaBtn" aria-label="Buscar país o región" aria-expanded="false" aria-controls="buscaBox"><svg  viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M10.6 10.6l3.6 3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></svg></button></div>
   <div class="box seg" id="buscaBox">
@@ -537,6 +581,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=80"></script>
+<script type="module" src="app.js?v=84"></script>
 </body>
 </html>
