@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=79';
+const V = 'v=80';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -623,7 +623,7 @@ function enPanel(id) {
 // Activos militares. Cada usuario solo conoce los de su propio país; los demás salen clasificados
 // (más adelante se podrán obtener negociando o espiando). Los espías son un dato propio del juego.
 const espias = n => Math.floor((n.poblacion_con_territorios || n.poblacion || 0) / 1e6);   // 1 por cada millón de habitantes
-const M = 'iconos/militar/';   // iconos estilo videojuego, vista cenital con el morro hacia arriba
+const M = 'iconos/militar/', MI = 'iconos/misiles/';   // misiles: dibujados por pipeline/iconos/misiles.py   // iconos estilo videojuego, vista cenital con el morro hacia arriba
 const ACTIVOS = [
   ['Personal', [
     ['efectivos_activos', 'Efectivos en activo', M + '11_efectivos.svg'],
@@ -646,14 +646,14 @@ const ACTIVOS = [
     ['submarinos_nucleares', 'Submarinos nucleares', M + '33_submarinos_nucleares.svg'],
     ['submarinos_convencionales', 'Submarinos convencionales', M + '34_submarinos_convencionales.svg']]],
   ['Misiles', [
-    ['srbm', 'Misiles de corto alcance', 'iconos/unidades/25_lanzador_misil_balistico.svg'],
-    ['srbm_racimo', 'Misiles de corto alcance con submuniciones', 'iconos/efectos/23_bomba_racimo.svg'],
-    ['mrbm', 'Misiles de medio alcance', 'iconos/efectos/12_misil_crucero.svg'],
-    ['irbm', 'Misiles de largo alcance', 'iconos/efectos/11_misil_balistico_intercontinental.svg'],
-    ['nuclear_tactico', 'Misiles nucleares tácticos (10 kt)', M + '35_cabezas_nucleares.svg'],
-    ['nuclear_medio', 'Misiles nucleares de medio alcance (150 kt)', M + '35_cabezas_nucleares.svg'],
-    ['cabezas_nucleares', 'Misiles nucleares intercontinentales (300 kt)', M + '35_cabezas_nucleares.svg'],
-    ['termonuclear', 'Misiles termonucleares (1 Mt)', M + '35_cabezas_nucleares.svg']]],
+    ['srbm', 'Misiles de corto alcance', MI + 'srbm.svg'],
+    ['srbm_racimo', 'Misiles de corto alcance con submuniciones', MI + 'srbm_racimo.svg'],
+    ['mrbm', 'Misiles de medio alcance', MI + 'mrbm.svg'],
+    ['irbm', 'Misiles de largo alcance', MI + 'irbm.svg'],
+    ['nuclear_tactico', 'Misiles nucleares tácticos (10 kt)', MI + 'nuclear_tactico.svg'],
+    ['nuclear_medio', 'Misiles nucleares de medio alcance (150 kt)', MI + 'nuclear_medio.svg'],
+    ['cabezas_nucleares', 'Misiles nucleares intercontinentales (300 kt)', MI + 'cabezas_nucleares.svg'],
+    ['termonuclear', 'Misiles termonucleares (1 Mt)', MI + 'termonuclear.svg']]],
 ];
 const activo = (n, k) => k === 'espias' ? espias(n) : (n[k] || 0) + (k === 'satelites_militares' && esMio(n.id) ? S.sats?.length || 0 : 0);
 const esMio = id => !!S.jugador && S.jugador.pais === id;
@@ -2276,7 +2276,8 @@ function pintaVuelos() {
     const en = q => (ang > 1e-6 ? a.clone().applyAxisAngle(eje, ang * q) : a.clone()), alto = q => R + .35 + Math.sin(Math.PI * q) * Math.min(.35, ang * .5) * R;
     const p = en(k); if (p.dot(cam) < .1) continue;
     const s = p.clone().multiplyScalar(alto(k)).project(camera), s2 = en(Math.min(1, k + .01)).multiplyScalar(alto(Math.min(1, k + .01))).project(camera);
-    let el = poolV[n]; if (!el) { el = poolV[n] = document.createElement('div'); el.className = 'fx-m'; el.innerHTML = `<img src="${EF}11_misil_balistico_intercontinental.svg" alt="">`; fxEl.appendChild(el); }
+    let el = poolV[n]; if (!el) { el = poolV[n] = document.createElement('div'); el.className = 'fx-m'; el.innerHTML = '<img alt="">'; fxEl.appendChild(el); }
+    if (el.firstChild.getAttribute('src') !== ICO[v.k].ico) el.firstChild.setAttribute('src', ICO[v.k].ico);   // el de su tipo
     n++; const x = (s.x + 1) / 2 * W, y = (1 - s.y) / 2 * H, rot = Math.atan2((1 - s2.y) / 2 * H - y, (s2.x + 1) / 2 * W - x) * 180 / Math.PI + 90;
     el.style.display = ''; el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${rot}deg)`;
   }
@@ -2948,7 +2949,7 @@ function ingresos(dt) {
     snap();
   }
 }
-const nomUds = (k, n) => (n === 1 ? SING[k] : ICO[k].nom).toLowerCase();
+const nomUds = (k, n) => (n === 1 ? SING[k] : ICO[k].nom).replace(/^\p{Lu}(?!\p{Lu})/u, c => c.toLowerCase());   // «1 Mt» no pasa a minúsculas
 function entregar(p) {
   const E = ejercito(), c = CU[p.k]; if (!E) return;
   let b = p.pos ? { pos: p.pos, nombre: p.base } : destinos(p.k)[0];
