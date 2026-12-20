@@ -146,6 +146,23 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .ud.e-oculto{opacity:.45}
 .ud.enemigo{--c:#ff453a}
 .ud.sat{--c:#64d2ff;z-index:2}.ud.sat.viaje{opacity:.75}
+.mibase{position:absolute;width:40px;height:40px;transform:translate(-50%,-78px);display:grid;place-items:center;z-index:1}
+.mibase img{width:38px;height:38px;object-fit:contain;filter:drop-shadow(0 0 .8px #fff) drop-shadow(0 0 .8px #fff) drop-shadow(0 1px 3px rgba(0,0,0,.8))}
+.mibase::after{content:"";position:absolute;top:40px;left:50%;width:2px;height:38px;margin-left:-1px;background:linear-gradient(#fff,rgba(255,255,255,.25))}.mibase.obra img{opacity:.55}
+.mibase .hpb{position:absolute;left:2px;right:2px;bottom:-5px;height:5px;border-radius:999px;background:rgba(0,0,0,.65);overflow:hidden;z-index:1}.mibase .hpb s{display:block;height:100%;background:linear-gradient(90deg,#ff9f0a,#ffd60a)}
+.vb{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.vb button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:46px;padding:4px 8px;font-size:13px;min-width:0}.vb small{font-size:11px;color:var(--mute);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vb-l{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px}.vb-l span{color:var(--mute);white-space:nowrap}.vb-l select{flex:1;min-width:0;min-height:32px;padding:0 8px;border-radius:10px;background:rgba(255,255,255,.1);color:var(--ink);border:0;font:500 12.5px var(--font)}.vb-l option{color:#111}
+.bm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}.bm b{flex:1 1 100%;font:600 13.5px var(--font)}.bm button{min-height:32px;padding:0 11px;font-size:12.5px}
+.ti-l .ti-d{grid-column:1/-1;justify-self:start;min-height:24px;padding:0 9px;border:0;border-radius:8px;background:rgba(255,255,255,.07);color:var(--mute);font-size:11.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}.ti-d b{color:var(--ink);font-weight:600}
+.ti-ch{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;max-height:150px;overflow:auto;padding:4px 2px;scrollbar-width:thin}.ti-ch label{display:flex;align-items:center;gap:6px;font-size:12px;min-width:0}.ti-l .ti-ch input{width:auto;min-height:0;flex:none}
+.ti-x{border:0;background:none;color:#64b5ff;font:inherit;padding:0;cursor:pointer;text-decoration:underline}
+#reaccion{position:fixed;z-index:6;left:14px;top:150px;width:min(360px,calc(100vw - 28px));max-height:calc(100vh - 240px);overflow:auto;padding:14px 16px;border-radius:24px;scrollbar-width:thin;background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.78)}
+#reaccion[hidden]{display:none}#reaccion ul{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+#reaccion li{display:flex;gap:9px;padding:9px 10px;border-radius:14px;background:rgba(255,255,255,.06);border-left:3px solid #30d158}#reaccion li.t-guerra{border-color:#ff453a}#reaccion li.t-ultimatum{border-color:#ff9f0a}
+#reaccion li div{min-width:0}#reaccion li b{font:600 13.5px var(--font)}#reaccion li i{font:600 11px var(--font);color:#5fe07f;margin-left:4px}#reaccion li.t-guerra i{color:#ff6b5f}#reaccion li.t-ultimatum i{color:#ffb340}
+#reaccion p{margin:3px 0 7px;font-size:12.5px;color:var(--mute)}#reaccion .acc{display:flex;flex-wrap:wrap;gap:6px}#reaccion .acc button{min-height:30px;padding:0 11px;font-size:12.5px}
+#diploBtn{position:relative}#diploBtn[data-n]::after{content:attr(data-n);position:absolute;top:-3px;right:-2px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#ff453a;color:#fff;font:700 10.5px/17px var(--font);text-align:center}
+.dl-c em{font:700 10.5px/16px var(--font);min-width:16px;padding:0 4px;box-sizing:border-box;text-align:center;border-radius:999px;background:#ff453a;color:#fff;margin-left:4px}
 .ud.enemigo b{background:#3a3a3c}
 .ud.sel{--c:#ffd60a}
 .ud.sel img{filter:brightness(var(--b)) contrast(1.12) drop-shadow(0 0 1px var(--c)) drop-shadow(0 0 1.5px var(--c)) drop-shadow(0 0 6px var(--c))}
@@ -187,6 +204,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .fx-p img{width:22px;height:22px;display:block;filter:drop-shadow(0 0 4px rgba(255,200,80,.8))}
 .fx-t{width:4px;height:12px;border-radius:2px;background:linear-gradient(#fff6b0,#ffb020);box-shadow:0 0 6px #ffcc40}
 .fx-e img{width:30px;height:30px;display:block}.fx-e.g img{width:46px;height:46px}
+.fx-e.n1 img{width:150px;height:150px}.fx-e.n2 img{width:120px;height:120px}.fx-e.n3 img{width:220px;height:220px;opacity:.8}.fx-e.n4 img{width:130px;height:130px}
+.fx-m{position:absolute;left:0;top:0;will-change:transform}.fx-m img{width:30px;height:30px;display:block;filter:drop-shadow(0 0 5px rgba(255,170,60,.9))}
+.zona{position:absolute;transform:translate(-50%,-50%);pointer-events:none;opacity:.85}.zona img{width:58px;height:58px;display:block}
 .og .dos{display:grid;grid-template-columns:auto 1fr;gap:0 8px;align-items:center}.og li .salud{display:flex}.og .dos .salud{min-width:0;margin-top:3px}.og .dos small{color:var(--mute);font-size:11px}
 .ud .hpb{position:absolute;left:3px;right:3px;bottom:-8px;height:5px;border-radius:999px;background:rgba(0,0,0,.65);box-shadow:0 0 0 1px rgba(0,0,0,.35);overflow:hidden;display:block}
 .ud .hpb s{display:block;height:100%;border-radius:999px;text-decoration:none;background:linear-gradient(90deg,#30d158,#8ee36b)}   /* como la de la ficha */
@@ -434,6 +454,7 @@ body.arrastrando .mov{transition:none;animation:none}
 </div>
 <div id="instFicha" class="box" role="dialog" aria-label="Instalación" hidden></div>
 <div id="rendicion" class="box" role="alertdialog" aria-label="Rendición" hidden></div>
+<div id="reaccion" class="box" role="dialog" aria-label="Reacciones diplomáticas" hidden></div>
 <div id="tienda" class="box panel-d" role="dialog" aria-label="Tienda militar" hidden></div>
 <div id="diplo" class="box panel-d" role="dialog" aria-label="Diplomacia" hidden></div>
 <div class="bar">
@@ -516,6 +537,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=76"></script>
+<script type="module" src="app.js?v=79"></script>
 </body>
 </html>
