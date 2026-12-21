@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=89';
+const V = 'v=90';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -838,9 +838,10 @@ function cajaFin(e) {
   const r = $('recuadro'); r.hidden = true; const a = caja0; caja0 = null; if (!a) return;
   const x0 = Math.min(a.x, e.clientX), x1 = Math.max(a.x, e.clientX), y0 = Math.min(a.y, e.clientY), y1 = Math.max(a.y, e.clientY);
   if (x1 - x0 < 6 && y1 - y0 < 6) { const u = unidadEn(e.clientX, e.clientY); if (u) seleccionar(u, true); return; }
-  const ids = new Set(); for (const el of pool) if (el.style.display !== 'none' && el._info) { const x = parseFloat(el.style.left), y = parseFloat(el.style.top); if (x >= x0 && x <= x1 && y >= y0 && y <= y1) el._info.det.forEach(d => ids.add(d.id)); }
+  const ids = new Set(); for (const el of pool) if (el.style.display !== 'none' && el._pila) { const x = parseFloat(el.style.left), y = parseFloat(el.style.top); if (x >= x0 && x <= x1 && y >= y0 && y <= y1) el._pila.det.forEach(d => ids.add(d.id)); }
+  for (const el of pool) if (el.style.display !== 'none' && el._info) { const x = parseFloat(el.style.left), y = parseFloat(el.style.top); if (x >= x0 && x <= x1 && y >= y0 && y <= y1) el._info.det.forEach(d => ids.add(d.id)); }
   if (!ids.size) return;
-  for (const i of ids) SEL.add(i); CANT = 0; apuntar(false); pintaOrdenes(); dirty = true;
+  for (const i of ids) SEL.add(i); CANT = 0; apuntar(false); pintaOrdenes(); dirty = true; sonidoSel();
 }
 // Mantener pulsado (pantalla táctil): sobre un grupo, lo añade o quita de la selección; sobre el mapa, con unidades
 // seleccionadas, las mueve allí (como el clic derecho); sin selección, cuenta qué hay en ese punto
@@ -862,7 +863,8 @@ canvas.addEventListener('pointerdown', e => {
   clearTimeout(largo); largoHecho = false;
   if (e.pointerType === 'touch' && S.jugador) { const x = e.clientX, y = e.clientY; largo = setTimeout(() => { if (ptrs.size <= 1 && moved < 10) pulsacionLarga(x, y); }, 550); }   // el botón derecho marca destinos (menú contextual), no gira el globo
   if (e.shiftKey && e.pointerType === 'mouse' && S.jugador && !apuntando) { try { canvas.setPointerCapture(e.pointerId); } catch {} caja0 = { x: e.clientX, y: e.clientY }; return; }
-  canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; parar(); cerrarFicha(); cerrarInst(); canvas.style.cursor = '';
+  try { canvas.setPointerCapture(e.pointerId); } catch {}   // algunos navegadores lo rechazan: no debe romper el clic
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; parar(); cerrarFicha(); cerrarInst(); canvas.style.cursor = '';
   rastro = []; // muestras recientes del arrastre para calcular la velocidad al soltar
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = { d: Math.hypot(a.x - b.x, a.y - b.y), z: S.zoom }; }
   canvas.classList.add('drag');
@@ -968,6 +970,8 @@ function describe(cx, cy) {
   if (le) return `${SOB.get(le.p.jug).nombre} · pulsa para ver sus datos`;
   if (apuntando || (SEL.size && !unidadEn(cx, cy))) { const uv = pickUV(cx, cy); return uv ? (apuntando === 'construir' ? 'Construir base en ' : apuntando === 'atacar' && sel().some(g => ES_MISIL(g.k)) ? `Lanzar sobre ${fmt(angKm(V3(sel()[0].pos), toXYZ(...uv).normalize()))} km: ` : apuntando === 'atacar' ? 'Atacar: ' : apuntando ? 'Mover a: ' : 'Clic derecho: mover a ') + nombreLugar(toXYZ(...uv).normalize()) : ''; }
   const bm = baseEn(cx, cy); if (bm) return `${S.bases.find(b => b.id === bm).nombre} · pulsa para ver sus unidades`;
+  const pl = pilaEn(cx, cy); if (pl && !pl.det.length) return `Tropas enemigas agrupadas · ${TACTIL ? 'toca' : 'pulsa'} para acercarte`;
+  if (pl) return `${fmt(pl.det.reduce((s, d) => s + d.n, 0))} unidades en ${new Set(pl.det.map(d => d.k)).size} tipos · ${TACTIL ? 'toca' : 'pulsa'} para acercarte y verlas por separado`;
   const en = enemigoEn(cx, cy);
   if (en) return `${ICO[en.k].nom} de ${SOB.get(en.pais)?.nombre || 'otro país'} · cifra desconocida (hará falta espiar)${SEL.size ? (TACTIL ? ' · tócalo para atacarlo' : ' · pulsa para atacarlo') : ''}`;
   const ue = unidadEn(cx, cy);
@@ -1013,6 +1017,7 @@ function hover(e) {
 function click(e) {
   if (apuntando === 'construir') { const uv = pickUV(e.clientX, e.clientY); if (uv) construirBase(toXYZ(...uv).normalize()); return; }
   if (apuntando) { const uv = pickUV(e.clientX, e.clientY); if (uv) ordenar('objetivo', toXYZ(...uv).normalize()); return; }
+  const pl = pilaEn(e.clientX, e.clientY); if (pl && !(SEL.size && enemigoEn(e.clientX, e.clientY))) return abrePila(pl);
   const u = unidadEn(e.clientX, e.clientY);
   if (u) return seleccionar(u, e.shiftKey || e.metaKey || e.ctrlKey);
   const bm = baseEn(e.clientX, e.clientY); if (bm) return abrirInst(bm, e.clientX, e.clientY);
@@ -1058,7 +1063,7 @@ addEventListener('pointerdown', e => { if (menuAbierto() && !e.target.closest('.
 $('fuerzas').addEventListener('click', e => {
   const li = e.target.closest('[data-g]'); if (!li) return; const id = +li.dataset.g;
   if (e.shiftKey || e.metaKey || e.ctrlKey) SEL.has(id) ? SEL.delete(id) : SEL.add(id); else SEL = new Set([id]);
-  CANT = 0; apuntar(false); pintaOrdenes(); dirty = true; centraEn(sel().filter(g => g.id === id)); pintaFuerzas();
+  CANT = 0; apuntar(false); pintaOrdenes(); dirty = true; sonidoSel(); centraEn(sel().filter(g => g.id === id)); pintaFuerzas();
 });
 $('fuerzas').addEventListener('change', e => { const k = e.target.dataset?.k; if (k) { S.uOff[k] = !e.target.checked; dirty = true; snap(); } });
 
@@ -2672,6 +2677,56 @@ function orbita(d, ataca) {
   d._orb = [p.clone().applyAxisAngle(c, fase), p.clone().applyAxisAngle(c, fase + .05)]; ORBITA = true;
   return d._orb[0];
 }
+// Barcos y submarinos siempre sobre el agua: si su punto cae en tierra (un puerto en la costa), se dibujan en el agua más
+// cercana (hasta 40 km). Se guarda por posición
+const AGUA = new Map(), ES_MAR = k => !!CU[k] && medio(k) === 'mar';
+function enAgua(pos) {
+  const k = pos[0].toFixed(4) + ',' + pos[1].toFixed(4) + ',' + pos[2].toFixed(4); if (AGUA.has(k)) return AGUA.get(k);
+  const p = V3(pos).normalize(); let r = pos;
+  if (idAt(...toUV(p)).z === 3) {
+    const e1 = new THREE.Vector3(0, 1, 0).cross(p).normalize(), e2 = p.clone().cross(e1);
+    busca: for (const km of [2, 4, 7, 11, 16, 23, 31, 40]) for (let i = 0; i < 24; i++) {
+      const a = km / RT, q = p.clone().multiplyScalar(Math.cos(a)).addScaledVector(e1, Math.cos(i * Math.PI / 12) * Math.sin(a)).addScaledVector(e2, Math.sin(i * Math.PI / 12) * Math.sin(a)).normalize();
+      if (idAt(...toUV(q)).z !== 3) { r = A3(q); break busca; }
+    }
+  }
+  AGUA.set(k, r); return r;
+}
+// ¿Cabe la fila de iconos de un sitio? Cada hueco tiene que caer dentro de su país (o en el agua, si son barcos)
+function cabe(huecos, dueno, mar) {
+  for (const [x, y] of huecos) { const uv = pickUV(x, y); if (!uv) return false; const t = idAt(...uv); if (mar ? t.z === 3 : byId.get(t.o)?.jug !== dueno) return false; }
+  return true;
+}
+// Icono agrupado: cuando los de un sitio no caben, uno solo con el total; al pulsarlo se acerca el mapa
+function pintaPila(el, k, total, x, y, det, w) {
+  const img = el.firstChild; if (img.getAttribute('src') !== ICO[k].ico) img.setAttribute('src', ICO[k].ico); img.style.transform = '';
+  el.children[1].textContent = corto(total); el.children[2].style.display = 'none';
+  el.className = 'ud pila'; el._info = null; el._pila = { w, det, k };
+  el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.display = '';
+}
+function pilaEn(cx, cy) { for (const el of [...pool, ...poolE]) if (el.style.display !== 'none' && el._pila && Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy) < 24) return el._pila; return null; }
+function abrePila(p) { const [lo, la] = uvToLonLat(...toUV(V3(p.w))); animateTo({ lon: lo, lat: la, zoom: Math.min(ZMAX, Math.max(S.zoom * 2.2, 5)) }); }
+// Sonido corto al seleccionar, según el tipo (el de más unidades de la selección): sonar, bocina, reactor, rotor, motor, radio…
+function sonidoSel() {
+  const L = sel(); if (!L.length || !AC || S.sonido === false) return;
+  const n = {}; for (const g of L) n[g.k] = (n[g.k] || 0) + g.n; const k = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+  const t = AC.currentTime; if (t - (sonidoSel.t || -9) < .15) return; sonidoSel.t = t;
+  const sal = AC.createGain(); sal.gain.value = .9; sal.connect(AC.destination);
+  const osc = (tipo, f0, f1, ini, dur, v, filtro) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = tipo; o.frequency.setValueAtTime(f0, t + ini); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + ini + dur);
+    g.gain.setValueAtTime(0, t + ini); g.gain.linearRampToValueAtTime(v, t + ini + .012); g.gain.exponentialRampToValueAtTime(.0008, t + ini + dur); let n2 = o.connect(g);
+    if (filtro) { const fl = AC.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = filtro; n2 = g.connect(fl); } else n2 = g; n2.connect(sal); o.start(t + ini); o.stop(t + ini + dur + .05); return o; };
+  const ruido = (ini, dur, v, tipo, f0, f1, am) => { const b = AC.createBuffer(1, Math.ceil(AC.sampleRate * dur), AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (am ? (Math.sin(i / AC.sampleRate * am * 2 * Math.PI) > 0 ? 1 : .15) : 1);
+    const s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = b; fl.type = tipo; fl.frequency.setValueAtTime(f0, t + ini); if (f1) fl.frequency.exponentialRampToValueAtTime(f1, t + ini + dur);
+    g.gain.setValueAtTime(v, t + ini); g.gain.exponentialRampToValueAtTime(.0008, t + ini + dur); s.connect(fl).connect(g).connect(sal); s.start(t + ini); };
+  if (k.startsWith('submarino')) { osc('sine', 1450, 0, 0, .9, .16); osc('sine', 1450, 0, .38, .7, .05); }                       // sonar: ping y eco
+  else if (ES_MAR(k)) { osc('sawtooth', 110, 0, 0, .5, .09, 700); osc('sawtooth', 165, 0, 0, .5, .06, 700); }                       // bocina de barco
+  else if (k === 'aviones_combate') ruido(0, .55, .22, 'bandpass', 700, 3200);                                                     // reactor
+  else if (k === 'helicopteros_ataque') ruido(0, .55, .3, 'lowpass', 500, 400, 13);                                                // rotor
+  else if (k === 'tanques') { osc('square', 46, 62, 0, .45, .07, 260); ruido(.05, .04, .25, 'highpass', 2500); }                   // motor y cadena
+  else if (ES_MISIL(k)) [0, .09, .18].forEach((d, i) => osc('triangle', 650 + i * 280, 0, d, .07, .09));                            // armado
+  else if (k === 'espias') [0, .08, .16].forEach((d, i) => osc('sine', 900, 0, d, i === 1 ? .09 : .035, .07));                     // morse
+  else { ruido(0, .06, .12, 'highpass', 1800); osc('square', 1150, 0, .06, .08, .045, 2500); }                                      // radio: chasquido y pitido
+}
 function drawUnits(W, H, cam) {
   pintaBases(W, H, cam); pintaZonas(W, H, cam);
   let used = 0, usedD = 0, usedE = 0;
@@ -2684,8 +2739,9 @@ function drawUnits(W, H, cam) {
     orbitaAvanza();
     for (const d of E.g) {
       const o = orbita(d, d.estado === 'atacando'); if (o) { puestos.push([d, A3(o), 'orb' + d.id]); continue; }   // en ataque o patrullando
-      puestos.push([d, d.pos, enViaje(d) ? d.estado + (d.obj || d.base).map(x => x.toFixed(4)) : '']);
-      const c = casa(d); if (angKm(V3(d.pos), V3(c.pos)) > 1) puestos.push([d, c.pos, '', true]);
+      const mar = ES_MAR(d.k), quieto = !enViaje(d);
+      puestos.push([d, mar && quieto ? enAgua(d.pos) : d.pos, quieto ? (mar ? 'mar' : '') : d.estado + (d.obj || d.base).map(x => x.toFixed(4))]);
+      const c = casa(d); if (angKm(V3(d.pos), V3(c.pos)) > 1) puestos.push([d, mar ? enAgua(c.pos) : c.pos, mar ? 'mar' : '', true]);
     }
     for (const [d, dp, clave, fuera] of puestos) {
       if (S.foco === 'economia') break;   // vista de economía: sin unidades
@@ -2694,7 +2750,7 @@ function drawUnits(W, H, cam) {
       const v = w.project(camera), x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
       if (x < -80 || x > W + 80 || y < -80 || y > H + 80) continue;
       let g = grupos.find(g => g.clave === clave && Math.hypot(g.x - x, g.y - y) < JUNTAR_PX);
-      if (!g) grupos.push(g = { x, y, clave, peso: 0, t: new Map(), det: new Map(), res: new Map() });
+      if (!g) grupos.push(g = { x, y, clave, w: [...dp], peso: 0, t: new Map(), det: new Map(), res: new Map() });
       if (fuera) { g.res.set(d.k, (g.res.get(d.k) || 0) + d.n); continue; }
       g.t.set(d.k, (g.t.get(d.k) || 0) + d.n);
       if (!g.det.has(d.k)) g.det.set(d.k, []);
@@ -2705,8 +2761,8 @@ function drawUnits(W, H, cam) {
       otra = false;
       busca: for (let i = 0; i < grupos.length; i++) for (let j = i + 1; j < grupos.length; j++) {
         const a = grupos[i], b = grupos[j];
-        if (a.clave || b.clave || !pisan(caja(a), caja(b))) continue;
-        a.x = (a.x * a.peso + b.x * b.peso) / (a.peso + b.peso); a.y = (a.y * a.peso + b.y * b.peso) / (a.peso + b.peso);
+        if (a.clave !== b.clave || (a.clave && a.clave !== 'mar') || !pisan(caja(a), caja(b))) continue;   // se funden los quietos: tierra con tierra, mar con mar
+        if (b.peso > a.peso) { a.x = b.x; a.y = b.y; a.w = b.w; }   // el fundido se queda en el sitio del mayor (un lugar real, no un punto medio en el mar)
         for (const [k, c] of b.t) a.t.set(k, (a.t.get(k) || 0) + c);
         for (const [k, c] of b.res) a.res.set(k, (a.res.get(k) || 0) + c);
         for (const [k, l] of b.det) a.det.set(k, (a.det.get(k) || []).concat(l));
@@ -2716,6 +2772,15 @@ function drawUnits(W, H, cam) {
     grupos.sort((a, b) => !!a.clave - !!b.clave);   // lo que se mueve, por encima
     for (const g of grupos) {
       const filas = itemsDe(g);
+      // Si la fila de iconos se sale del país (o del agua, si son barcos), un solo icono con el total hasta que quepa
+      if (!g.clave || g.clave === 'mar') {
+        const huecos = []; filas.forEach(({ r, w }, fila) => { let x = g.x - w / 2; for (const it of r) { huecos.push([x + ancho(it) / 2, g.y + fila * FILA]); x += ancho(it); } });
+        if (huecos.length > 1 && !cabe(huecos, byId.get(idAt(...toUV(V3(g.w))).o)?.jug ?? E.pais, g.clave === 'mar')) {
+          const det = [...g.det.values()].flat(), k = [...g.t.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+          if (k) { const el = pool[used] ??= unidadEl(); used++; ponBandera(el, E.pais); pintaPila(el, k, det.reduce((s, d) => s + d.n, 0), g.x, g.y, det, g.w); }
+          continue;
+        }
+      }
       filas.forEach(({ r, w }, fila) => {
         let x = g.x - w / 2;
         for (const it of r) {
@@ -2740,7 +2805,7 @@ function drawUnits(W, H, cam) {
           }
           img.style.transform = giro ? `rotate(${giro.toFixed(1)}deg)` : '';
           const gs = it.info.det, est = gs.every(d => d.estado === gs[0].estado) ? gs[0].estado : 'mixto';
-          el._info = it.info;
+          el._info = it.info; el._pila = null;
           el.className = 'ud e-' + est + (gs.every(d => SEL.has(d.id)) ? ' sel' : '');
           const hp = gs.reduce((s, d) => s + d.hp, 0), hm = gs.reduce((s, d) => s + vidaRef(d), 0), pc = salud(hp, hm);
           const hb = el.children[2]; hb.style.display = CON_ESTADO.has(it.k) || pc < 99.5 || est === 'atacando' ? '' : 'none';
@@ -2755,24 +2820,30 @@ function drawUnits(W, H, cam) {
     const ojos = E.g.filter(g => g.n > 0 && VISION(g.k) > 0).map(g => [V3(g.pos), VISION(g.k)]);
     const vistos = [], sat = new Set((S.sats || []).filter(s => s.activo).map(s => s.pais));   // o bajo un satélite: todas las de ese país
     for (const [pais, L] of Object.entries(S.enemigos || {})) for (const e of L) {
-      if (e.hp <= 0 || S.foco === 'economia') continue; const pe = orbita(e, e.estado === 'combate') || V3(e.pos);
+      if (e.hp <= 0 || S.foco === 'economia') continue; const marE = ES_MAR(e.k) && !(e.estado === 'mov' || e.estado === 'regreso'), pe = orbita(e, e.estado === 'combate') || V3(marE ? enAgua(e.pos) : e.pos);
       if (!sat.has(pais) && !ojos.some(([p, km]) => angKm(p, pe) <= km)) continue;
       const w = pe.clone().multiplyScalar(R + .3);
       if (w.x * cam.x + w.y * cam.y + w.z * cam.z < .15 * R) continue;
       const v = w.project(camera), x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
-      const clave = e._orb ? 'orb' + e.k : e.estado === 'mov' || e.estado === 'regreso' ? e.estado + (e.estado === 'mov' ? e.obj : e.base).map(x => x.toFixed(4)) : '';
+      const clave = e._orb ? 'orb' + e.k : marE ? 'mar' : e.estado === 'mov' || e.estado === 'regreso' ? e.estado + (e.estado === 'mov' ? e.obj : e.base).map(x => x.toFixed(4)) : '';
       let c = vistos.find(c => c.pais === pais && c.clave === clave && Math.hypot(c.x - x, c.y - y) < JUNTAR_PX);
-      if (!c) vistos.push(c = { pais, clave, x, y, ks: new Set(), hp: {}, hm: {} });
+      if (!c) vistos.push(c = { pais, clave, x, y, w: A3(pe), ks: new Set(), hp: {}, hm: {} });
       c.ks.add(e.k); c.hp[e.k] = (c.hp[e.k] || 0) + e.hp; c.hm[e.k] = (c.hm[e.k] || 0) + (e.nMax || e.n) * CU[e.k].vida;
     }
     for (const c of vistos) {
-      const ks = [...c.ks];
+      const ks = [...c.ks], pos = ks.map((k, i) => { const fila = Math.floor(i / POR_FILA); return [c.x + (i % POR_FILA - (Math.min(POR_FILA, ks.length - fila * POR_FILA) - 1) / 2) * PASO, c.y + fila * FILA]; });
+      if (ks.length > 1 && (!c.clave || c.clave === 'mar') && !cabe(pos, c.pais, c.clave === 'mar')) {   // no caben: un solo icono, sin cifras (niebla de guerra)
+        const el = poolE[usedE] ??= enemigoEl(); usedE++; const k = ks[0];
+        if (el.firstChild.getAttribute('src') !== ICO[k].ico) el.firstChild.setAttribute('src', ICO[k].ico);
+        el._en = { pais: c.pais, k }; el._pila = { w: c.w, det: [], k }; ponBandera(el, c.pais); el.children[2].style.display = 'none'; el.classList.add('pila');
+        el.style.left = c.x + 'px'; el.style.top = c.y + 'px'; el.style.display = ''; continue;
+      }
       for (const [i, k] of ks.entries()) {   // en filas de POR_FILA, como las tuyas
         const fila = Math.floor(i / POR_FILA), x = c.x + (i % POR_FILA - (Math.min(POR_FILA, ks.length - fila * POR_FILA) - 1) / 2) * PASO;
         const el = poolE[usedE] ??= enemigoEl(); usedE++;
         if (el.firstChild.getAttribute('src') !== ICO[k].ico) el.firstChild.setAttribute('src', ICO[k].ico);
-        el._en = { pais: c.pais, k }; ponBandera(el, c.pais);
+        el._en = { pais: c.pais, k }; el._pila = null; el.classList.remove('pila'); ponBandera(el, c.pais);
         const pc = salud(c.hp[k], c.hm[k]); el.children[2].style.display = pc < 99.5 ? '' : 'none'; el.children[2].firstChild.style.width = pc + '%';
         el.style.left = x + 'px'; el.style.top = c.y + fila * FILA + 'px'; el.style.display = '';
       }
@@ -2817,7 +2888,7 @@ function seleccionar(el, sumar) {
   if (!sumar) SEL = new Set(ids);
   else if (ids.every(i => SEL.has(i))) ids.forEach(i => SEL.delete(i));
   else ids.forEach(i => SEL.add(i));
-  CANT = 0; apuntar(false); pintaOrdenes(); dirty = true;
+  CANT = 0; apuntar(false); pintaOrdenes(); dirty = true; sonidoSel();
 }
 // Pantalla táctil (móvil o tableta): sin ratón ni teclado; cambia gestos, textos y ayuda
 const TACTIL = matchMedia('(pointer: coarse)').matches;
@@ -2831,7 +2902,7 @@ function grupoTecla(n, guardar) {
   if (guardar) { if (!SEL.size) return aviso('Selecciona antes las unidades que quieres guardar'); S.grupos[n] = [...SEL]; aviso(`Grupo ${n} guardado: ${sel().reduce((s, g) => s + g.n, 0)} unidades`); snap(); return; }
   const vivos = new Set((S.ejercito?.g || []).filter(g => g.n > 0).map(g => g.id)), ids = (S.grupos[n] || []).filter(i => vivos.has(i));
   if (!ids.length) return aviso(`El grupo ${n} está vacío: guárdalo con Ctrl + ${n}`);
-  const ya = performance.now(); SEL = new Set(ids); CANT = 0; apuntar(false); pintaOrdenes(); dirty = true;
+  const ya = performance.now(); SEL = new Set(ids); CANT = 0; apuntar(false); pintaOrdenes(); dirty = true; sonidoSel();
   if (grupoUlt.n === n && ya - grupoUlt.t < 700) centraEn(sel());
   grupoUlt = { n, t: ya };
 }
