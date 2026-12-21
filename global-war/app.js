@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=88';
+const V = 'v=89';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -52,8 +52,11 @@ async function loadVec(url, len) {
 
 // ---------- Escena ----------
 const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// Perfil ligero (móviles y equipos con poca memoria): sin antialiasing, menos resolución, menos teselas y atlas en memoria y
+// teselas de color a 512 px. Los móviles cierran la pestaña (y la página se recarga) si se pasa de su memoria
+const LIGERO = matchMedia('(pointer: coarse)').matches || matchMedia('(max-width: 700px)').matches || (navigator.deviceMemory || 8) <= 4;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LIGERO, alpha: true, powerPreference: LIGERO ? 'low-power' : 'default' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, LIGERO ? 1.5 : 2));
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 const big = renderer.capabilities.maxTextureSize >= 8192 && Math.min(screen.width, screen.height) > 600;
 const scene = new THREE.Scene();
@@ -229,16 +232,16 @@ const atlases = new Map();
 function atlas(L, bx, by) {
   const k = `${L}_${bx}_${by}`;
   if (!atlases.has(k)) atlases.set(k, Promise.all([loadImg(`a/${k}.webp?${V}`, true), loadImg(`a/${k}.png?${V}`, true)]));
-  if (atlases.size > 16) atlases.delete(atlases.keys().next().value);
+  if (atlases.size > (LIGERO ? 2 : 16)) atlases.delete(atlases.keys().next().value);
   return atlases.get(k);
 }
-function crop(img, x, y) {
-  const c = document.createElement('canvas'); c.width = c.height = TILES.ts;
-  c.getContext('2d').drawImage(img, x * TILES.ts, y * TILES.ts, TILES.ts, TILES.ts, 0, 0, TILES.ts, TILES.ts); return c;
+function crop(img, x, y, lado = TILES.ts) {   // lado < ts: la tesela de color se reduce (la de ids, nunca: sus píxeles son datos)
+  const c = document.createElement('canvas'); c.width = c.height = lado;
+  c.getContext('2d').drawImage(img, x * TILES.ts, y * TILES.ts, TILES.ts, TILES.ts, 0, 0, lado, lado); return c;
 }
 async function tileImgs(L, x, y) {
   const [a, b] = await atlas(L, x >> 2, y >> 2);
-  return [crop(a, x & 3, y & 3), crop(b, x & 3, y & 3)];
+  return [crop(a, x & 3, y & 3, LIGERO ? TILES.ts / 2 : TILES.ts), crop(b, x & 3, y & 3)];
 }
 const cache = new Map(); let inflight = 0; const queue = [];
 const segs = { 1: 48, 2: 24, 3: 12 };
@@ -257,12 +260,13 @@ function tileMesh(L, x, y) {
   pump();
 }
 function pump() {
-  while (inflight < 6 && queue.length) { inflight++; queue.shift()().finally(() => { inflight--; pump(); }); }
+  while (inflight < (LIGERO ? 3 : 6) && queue.length) { inflight++; queue.shift()().finally(() => { inflight--; pump(); }); }
 }
 function evict() {
-  if (cache.size < 140) return;
+  const [max, queda] = LIGERO ? [40, 30] : [140, 110];
+  if (cache.size < max) return;
   const old = [...cache.entries()].filter(([, e]) => e.mesh && !e.mesh.visible).sort((a, b) => a[1].used - b[1].used);
-  for (const [k, e] of old.slice(0, cache.size - 110)) {
+  for (const [k, e] of old.slice(0, cache.size - queda)) {
     scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh.material.uniforms.map.value.dispose(); e.mesh.material.uniforms.ids.value.dispose(); e.mesh.material.dispose(); cache.delete(k);
   }
 }
@@ -509,14 +513,14 @@ const NU_NOM = { metropoli: 'Metrópoli', ciudad_blanca: 'Ciudad costera', medin
   mina_abierta: 'Mina a cielo abierto', petroleo: 'Campo petrolífero', gas: 'Planta o yacimiento de gas', astillero: 'Astillero', electronica: 'Industria electrónica', papelera: 'Papelera' };
 // Todos los iconos van en una sola textura (NU_COL × NU_FIL casillas) y cada clase es un único objeto: el tamaño, el zoom
 // mínimo y la casilla van por punto, así que miles de núcleos cuestan dos llamadas de dibujo
-const NU_TIPOS = [...new Set(NUCLEOS.map(n => n.icono))], NU_COL = 8, NU_FIL = Math.max(1, Math.ceil(NU_TIPOS.length / NU_COL)), NU_PX = 256;
+const NU_TIPOS = [...new Set(NUCLEOS.map(n => n.icono))], NU_COL = 8, NU_FIL = Math.max(1, Math.ceil(NU_TIPOS.length / NU_COL)), NU_PX = LIGERO ? 128 : 256;
 const nuAtlas = (() => {
   const c = document.createElement('canvas'); c.width = NU_COL * NU_PX; c.height = NU_FIL * NU_PX;
   const t = new THREE.CanvasTexture(c), g = c.getContext('2d'); t.anisotropy = maxAniso;
   g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 9; g.shadowOffsetY = 3;
   Promise.all(NU_TIPOS.map((k, i) => new Promise(fin => {
     const img = new Image(); img.onerror = fin;
-    img.onload = () => { g.drawImage(img, i % NU_COL * NU_PX + 8, Math.floor(i / NU_COL) * NU_PX + 6, NU_PX - 16, NU_PX - 16); fin(); };
+    img.onload = () => { g.drawImage(img, i % NU_COL * NU_PX + NU_PX / 32, Math.floor(i / NU_COL) * NU_PX + NU_PX / 42, NU_PX * 15 / 16, NU_PX * 15 / 16); fin(); };
     img.src = `iconos/nucleos/${k}.svg?${V}`;
   }))).then(() => { t.needsUpdate = true; dirty = true; });
   return t;
@@ -844,6 +848,7 @@ let largo = null, largoHecho = false;
 function pulsacionLarga(x, y) {
   largoHecho = true; vibra(20);
   const u = unidadEn(x, y); if (u) { seleccionar(u, true); return; }
+  if (SEL.size && enemigoEn(x, y)) { atacaEnemigo(x, y); return; }
   if (SEL.size) { const uv = pickUV(x, y); if (uv) { if (apuntando !== 'atacar') apuntando = 'mover'; ordenar('objetivo', toXYZ(...uv).normalize()); } return; }
   infoToque(x, y);
 }
@@ -898,6 +903,7 @@ canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel
 canvas.addEventListener('contextmenu', e => {
   e.preventDefault();
   if (e.button !== 2 || !SEL.size) return;
+  if (enemigoEn(e.clientX, e.clientY)) { atacaEnemigo(e.clientX, e.clientY); return; }   // clic derecho sobre un enemigo: atacarlo
   const uv = pickUV(e.clientX, e.clientY); if (!uv) return;
   if (apuntando !== 'atacar') apuntando = 'mover';
   ordenar('objetivo', toXYZ(...uv).normalize());
@@ -963,7 +969,7 @@ function describe(cx, cy) {
   if (apuntando || (SEL.size && !unidadEn(cx, cy))) { const uv = pickUV(cx, cy); return uv ? (apuntando === 'construir' ? 'Construir base en ' : apuntando === 'atacar' && sel().some(g => ES_MISIL(g.k)) ? `Lanzar sobre ${fmt(angKm(V3(sel()[0].pos), toXYZ(...uv).normalize()))} km: ` : apuntando === 'atacar' ? 'Atacar: ' : apuntando ? 'Mover a: ' : 'Clic derecho: mover a ') + nombreLugar(toXYZ(...uv).normalize()) : ''; }
   const bm = baseEn(cx, cy); if (bm) return `${S.bases.find(b => b.id === bm).nombre} · pulsa para ver sus unidades`;
   const en = enemigoEn(cx, cy);
-  if (en) return `${ICO[en.k].nom} de ${SOB.get(en.pais)?.nombre || 'otro país'} · cifra desconocida (hará falta espiar)`;
+  if (en) return `${ICO[en.k].nom} de ${SOB.get(en.pais)?.nombre || 'otro país'} · cifra desconocida (hará falta espiar)${SEL.size ? (TACTIL ? ' · tócalo para atacarlo' : ' · pulsa para atacarlo') : ''}`;
   const ue = unidadEn(cx, cy);
   if (ue) { const u = ue._info; return (u.uno ? `${SING[u.k]} · ${u.uno} de ${u.total}` : `${ICO[u.k].nom} · grupo de ${fmt(u.total)}`) + ' · pulsa para dar órdenes (⇧ para añadir)'; }
   const inf = infraAt(cx, cy);
@@ -1010,6 +1016,7 @@ function click(e) {
   const u = unidadEn(e.clientX, e.clientY);
   if (u) return seleccionar(u, e.shiftKey || e.metaKey || e.ctrlKey);
   const bm = baseEn(e.clientX, e.clientY); if (bm) return abrirInst(bm, e.clientX, e.clientY);
+  if (enemigoEn(e.clientX, e.clientY)) { if (SEL.size) return atacaEnemigo(e.clientX, e.clientY); if (e.pointerType === 'touch') return infoToque(e.clientX, e.clientY); }   // con unidades seleccionadas, pulsar a un enemigo es atacarlo
   const l = etiquetaEn(e.clientX, e.clientY);
   if (l) return select(l.p.jug, false);
   const ins = instalacionEn(e.clientX, e.clientY);
@@ -1651,7 +1658,10 @@ $('registro').addEventListener('click', e => {
 });
 $('regBtn').onclick = () => { const el = $('registro'); el.hidden = !el.hidden; if (!el.hidden) { logNuevos = 0; pintaRegBtn(); pintaRegistro(); } };
 // Pausa automática ante sucesos graves (se puede desactivar en el calendario)
-function pausaAuto(motivo) { if (S.autoPausa === false || !TJ || TJ.pausa || !S.jugador) return; pausar(true); setTimeout(() => aviso('Pausa automática: ' + motivo.replace(/^./, c => c.toLowerCase()), 'malo'), 0); }
+// Tras reanudar, un minuto sin pausas automáticas: si no, en una guerra con varios países cada ofensiva volvía a pausar
+// nada más reanudar y parecía que el juego no se podía reanudar
+let reanudado = -Infinity;
+function pausaAuto(motivo) { if (S.autoPausa === false || !TJ || TJ.pausa || !S.jugador || performance.now() - reanudado < 60000) return; pausar(true); setTimeout(() => aviso('Pausa automática: ' + motivo.replace(/^./, c => c.toLowerCase()), 'malo'), 0); }
 // Sonido sintetizado (sin archivos): disparos, explosiones, avisos. Se activa tras el primer clic, como exigen los navegadores
 // Música de fondo (web/musica/tema.mp3, generada con Magnific): arranca con el primer toque o clic, como exige el navegador,
 // en bucle y con fundido; se silencia con el botón de la barra o en «Mapa» y la preferencia se guarda en este navegador
@@ -2199,7 +2209,7 @@ function tickEjercito() {
   // Defensa: tus grupos armados que tienen a tiro a un enemigo en combate (o los tiene él a ellos) también combaten
   const amenaza = Object.keys(S.guerra || {}).filter(p => !rendido(p)).flatMap(p => guarnicion(p).filter(e => e.hp > 0 && (e.estado === 'combate' || e.estado === 'mov')));
   const def = amenaza.length ? E.g.filter(g => g.estado !== 'atacando' && g.n > 0 && CU[g.k].ataque > 0 && !enViaje(g) && !(g.mun != null && g.mun < 1)
-    && amenaza.some(e => angKm(V3(e.pos), V3(g.pos)) <= Math.max(CU[e.k].alcance_km, CU[g.k].alcance_km) + 5)) : [];
+    && amenaza.some(e => angKm(V3(e.pos), V3(g.pos)) <= Math.max(CU[e.k].alcance_km, CU[g.k].alcance_km, g.estado === 'defensa' ? g.radio : 0) + 5)) : [];
   if (atac.length || def.length) batalla([...atac, ...def], dias, E);
   asaltos(E, t, dias);
   reparar(E, t, dias);
@@ -2279,7 +2289,7 @@ function batalla(atac, dias, E) {
   }
   // Tu fuego. dano es ataque «bruto»: contra cada blanco se aplica su eficacia y se gasta en proporción
   for (const g of atac) {
-    const c = CU[g.k], p = V3(g.pos), alc = Math.max(c.alcance_km, 1) + 5;
+    const c = CU[g.k], p = V3(g.pos), alc = Math.max(c.alcance_km, 1, g.estado === 'defensa' ? g.radio : 0) + 5;   // defendiendo: intercepta en todo su radio
     // Disparos posibles en este intervalo, limitados por la munición que le queda al grupo
     let tiros = g.n * c.disparos_dia * dias; if (g.mun != null) tiros = Math.min(tiros, g.mun);
     if (tiros <= 0 || !c.ataque) continue;
@@ -2645,7 +2655,16 @@ const ponBandera = (el, pais) => { if (el._fl !== pais) { el._fl = pais; el.last
 const ORBITAN = new Set(['aviones_combate']), ORBITA_MS = 9000;
 let orbT = 0, orbPrev = 0, ORBITA = false;
 function orbitaAvanza() { const ya = performance.now(); if (TJ && !TJ.pausa) orbT += Math.min(100, ya - (orbPrev || ya)); orbPrev = ya; ORBITA = false; }
+// Patrulla: los grupos que defienden recorren en círculo el radio elegido, a su velocidad (una vuelta en 20 s reales como poco)
+function patrulla(d) {
+  if (d.estado !== 'defensa' || d.n <= 0 || !CU[d.k].velocidad_kmh) { d._orb = null; return null; }
+  const c = V3(d.pos).normalize(), r = Math.max(2, d.radio || 2), e = new THREE.Vector3(0, 1, 0).cross(c).normalize(), p = c.clone().applyAxisAngle(e, r / RT);
+  const w = Math.min(CU[d.k].velocidad_kmh / r, Math.PI * 2 / (20 * K_T / 36e5)), fase = ahora() / 36e5 * w + d.id * 1.7;
+  d._orb = [p.clone().applyAxisAngle(c, fase), p.clone().applyAxisAngle(c, fase + .05)]; ORBITA = true;
+  return d._orb[0];
+}
 function orbita(d, ataca) {
+  if (d.estado === 'defensa' && typeof d.id === 'number') return patrulla(d);
   if (!ataca || !ORBITAN.has(d.k) || !d.obj || d.n <= 0) { d._orb = null; return null; }
   const c = V3(d.obj).normalize(); let p = V3(d.pos).normalize();
   if (c.angleTo(p) < 8 / RT) { const e = new THREE.Vector3(0, 1, 0).cross(c).normalize(); p = c.clone().applyAxisAngle(e, 8 / RT); }   // encima del objetivo: radio mínimo de 8 km
@@ -2664,7 +2683,7 @@ function drawUnits(W, H, cam) {
     const grupos = [], puestos = [];
     orbitaAvanza();
     for (const d of E.g) {
-      const o = orbita(d, d.estado === 'atacando'); if (o) { puestos.push([d, A3(o), 'orb' + d.id]); continue; }
+      const o = orbita(d, d.estado === 'atacando'); if (o) { puestos.push([d, A3(o), 'orb' + d.id]); continue; }   // en ataque o patrullando
       puestos.push([d, d.pos, enViaje(d) ? d.estado + (d.obj || d.base).map(x => x.toFixed(4)) : '']);
       const c = casa(d); if (angKm(V3(d.pos), V3(c.pos)) > 1) puestos.push([d, c.pos, '', true]);
     }
@@ -2709,7 +2728,7 @@ function drawUnits(W, H, cam) {
           // Vehículos en marcha: el icono (morro hacia arriba) gira hacia su rumbo en pantalla
           const mv = it.info.det.find(d => d.ruta?.length && ['ruta', 'mov', 'regreso'].includes(d.estado) && !(d.sale > ahora()));
           let giro = 0;
-          const orb = !mv && it.info.det.find(d => d._orb)?._orb;
+          const orb = !mv && GIRA.has(it.k) && it.info.det.find(d => d._orb)?._orb;   // las tropas (vistas de lado) no giran
           if (orb) { const pa = orb[0].clone().multiplyScalar(R + .3).project(camera), pb = orb[1].clone().multiplyScalar(R + .3).project(camera); giro = Math.atan2(-(pb.y - pa.y) * H, (pb.x - pa.x) * W) * 180 / Math.PI + 90; }
           else if (mv && GIRA.has(it.k)) {
             const a = V3(mv.pos), b = V3(mv.ruta[0]), ang = a.angleTo(b);
@@ -2924,6 +2943,16 @@ function separa(L, cant) {
   });
   return out;
 }
+// Tropas enemigas (de países en guerra contigo) cerca de un punto: en tu territorio solo se puede atacar a ellas
+function enemigoCerca(p, km = Math.max(12, 260 / S.zoom)) {
+  for (const pais in S.guerra || {}) if (!rendido(pais)) for (const e of guarnicion(pais)) if (e.hp > 0 && angKm(V3(e._orb ? A3(e._orb[0]) : e.pos), p) <= km) return e;
+  return null;
+}
+// Atacar a una unidad enemiga concreta (desde su icono): las tuyas seleccionadas van a por ella
+function atacaEnemigo(x, y) {
+  const uv = pickUV(x, y); if (!uv || !SEL.size) return false;
+  apuntando = 'atacar'; ordenar('objetivo', toXYZ(...uv).normalize()); return true;
+}
 function ordenar(o, extra, conf) {
   let L = sel(); if (!L.length) return;
   if (o === 'objetivo' && apuntando === 'atacar' && !conf && !L.every(g => ES_MISIL(g.k))) {   // atacar a un país en paz es declararle la guerra
@@ -2946,7 +2975,7 @@ function ordenar(o, extra, conf) {
   if (!L.length) { aviso('Ninguna de las unidades elegidas puede atacar', 'malo'); apuntar(false); pintaOrdenes(); return; }
   if (o === 'objetivo') {
     const p = extra, sob = byId.get(idAt(...toUV(p)).o)?.jug;
-    if (apuntando === 'atacar' && sob && sob === S.ejercito.pais) { aviso('Ese punto está en tu propio territorio: elige un objetivo extranjero', 'malo'); return; }
+    if (apuntando === 'atacar' && sob && sob === S.ejercito.pais && !enemigoCerca(p)) { aviso('En tu territorio solo puedes atacar tropas enemigas: no hay ninguna en ese punto', 'malo'); return; }
     if (apuntando === 'atacar' && sob && S.diplo?.[sob]?.estado === 'alianza') { aviso(`${SOB.get(sob).nombre} es tu aliado: rompe la alianza en Diplomacia antes de atacarlo`, 'malo'); return; }
   }
   // Las rutas se comprueban antes de dividir: un grupo sin ruta no se mueve ni se divide
@@ -3072,7 +3101,7 @@ $('z').max = Math.log(ZMAX).toFixed(3);
 $('z').oninput = e => { parar(); S.zoom = Math.exp(+e.target.value); applyCam(); };
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') return;
-  if (e.key === ' ' && TJ && S.jugador && !e.repeat) { e.preventDefault(); pausar(); return; }
+  if (e.key === ' ' && TJ && S.jugador && !e.repeat) { if (e.target.closest?.('button')) e.target.blur(); e.preventDefault(); pausar(); return; }   // sin el blur, el botón enfocado también se pulsaba y la pausa se deshacía
   if (/^[1-9]$/.test(e.key) && S.jugador) { grupoTecla(+e.key, e.ctrlKey || e.metaKey); e.preventDefault(); return; }
   if (e.key === 'Escape') { if (confirmaFin) confirmaFin(false); else if (!$('tuto').hidden) tutorial(false); else if (instId) cerrarInst(); else if (apuntando) { apuntar(false); pintaOrdenes(); } else if ([...GRANDES].some(p => !$(p).hidden)) { for (const p of GRANDES) $(p).hidden = true; pintaEnCamino(); } else if (!$('reaccion').hidden) $('reaccion').hidden = true; else if (SEL.size) { SEL.clear(); pintaOrdenes(); dirty = true; } else if ($('buscaBox').classList.contains('abierto')) buscador(false); else if (menuAbierto()) menu(null); else if (modo !== 'inicio' && !$('info').hidden) cerrarInfo(); return; }
   const st = 8 / S.zoom;
@@ -3190,6 +3219,7 @@ function iniciarTiempo(d) {
   tAncla = performance.now(); pintaReloj(true);
 }
 function pausar(p = !TJ.pausa) {
+  if (!p) reanudado = performance.now();
   TJ.t = ahora(); tAncla = performance.now(); TJ.pausa = p;
   pintaReloj(true); if (!$('cal').hidden) pintaCal(); snap();
 }
@@ -3762,6 +3792,16 @@ const obsPaneles = new MutationObserver(ms => {
 });
 for (const p in PANELES) obsPaneles.observe($(p), { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
 MOVIL.addEventListener('change', acomoda);
+
+// ---------- Errores y memoria gráfica ----------
+// Un error interno se apunta una vez en el registro (para poder diagnosticarlo) sin interrumpir la partida. Si el móvil se
+// queda sin memoria gráfica, se avisa y se intenta recuperar la vista sin perder la partida
+const errVistos = new Set();
+function errorInterno(m) { const t = String(m || 'desconocido').slice(0, 140); if (errVistos.has(t) || errVistos.size > 20) return; errVistos.add(t); try { aviso('Error interno: ' + t + ' (si se repite, recarga la página)'); } catch {} }
+addEventListener('error', e => errorInterno(e.message));
+addEventListener('unhandledrejection', e => errorInterno(e.reason?.message || e.reason));
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); try { aviso('El dispositivo se ha quedado sin memoria gráfica: recuperando el mapa…', 'malo'); } catch {} });
+canvas.addEventListener('webglcontextrestored', () => { dirty = true; try { aviso('Mapa recuperado', 'bueno'); } catch {} });
 
 // ---------- Estado conservado entre versiones ----------
 function snap() { window.claude?.hot?.snapshot?.(() => ({ ...S, tiempo: TJ && { ...TJ, t: ahora() } })); }
