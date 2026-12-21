@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=90';
+const V = 'v=91';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3278,6 +3278,8 @@ const HORAS_POR_ANO = ANO_MS / K_T / 3600e3;              // horas reales que du
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const FECHA = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const FECHA_M = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC' });   // móvil: dd/mm/aa
+const FECHA_C = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });   // móvil estrecho: dd/mm (si no cabe con el año)
+let fechaSinAnio = false;
 let TJ = null, tAncla = 0, calY = 0, calM = 0;            // TJ = { t: fecha de juego en el ancla, inicio, pausa }
 function ahora() { return !TJ ? 0 : TJ.pausa ? TJ.t : TJ.t + (performance.now() - tAncla) * (TJ.k || K_T); }
 // Cambia el ritmo del reloj (ms de juego por ms real) sin saltos; K_T es el normal
@@ -3298,8 +3300,11 @@ const diaDe = t => Math.floor(t / 864e5);
 let relojTxt = '', relojDia = -1;
 function pintaReloj(forzar) {
   if (!TJ) return;
-  const t = ahora(), d = new Date(t), txt = `${(MOVIL.matches ? FECHA_M : FECHA).format(d)} · ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
-  if (txt !== relojTxt || forzar) { relojTxt = txt; $('fechaTxt').textContent = txt; }
+  const t = ahora(), d = new Date(t), txt = `${(MOVIL.matches ? (fechaSinAnio ? FECHA_C : FECHA_M) : FECHA).format(d)} · ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  if (txt !== relojTxt || forzar) {
+    relojTxt = txt; const f = $('fechaTxt'); f.textContent = txt;
+    if (MOVIL.matches && !fechaSinAnio && f.scrollWidth > f.clientWidth + 1) { fechaSinAnio = true; return pintaReloj(true); }   // sin el año si no cabe entera
+  }
   $('pausa').innerHTML = TJ.pausa
     ? '<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M1.5 1.2v11.6L11 7z" fill="currentColor"/></svg>'
     : '<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><rect x="1.5" y="1.2" width="3.2" height="11.6" rx="1" fill="currentColor"/><rect x="7.3" y="1.2" width="3.2" height="11.6" rx="1" fill="currentColor"/></svg>';
@@ -3724,7 +3729,7 @@ if (TACTIL) {   // en pantallas táctiles, los pasos que hablan de ratón y tecl
   TUTO[1][1] = 'Los iconos con tu bandera son tuyos. <b>Toca</b> un grupo para seleccionarlo y <b>mantén pulsado</b> otro para añadirlo. En «Militar» tienes la lista de todos tus grupos.';
   TUTO[2][1] = 'Con unidades seleccionadas, <b>mantén pulsado el mapa</b> para moverlas allí; si es una de tus bases, se trasladan. En el panel de órdenes: <b>Atacar</b> (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base. <b>Tocar</b> cualquier cosa del mapa te dice qué es.';
   TUTO[5][1] = 'El botón de pausa para el juego y ×1 cambia la velocidad (×2, ×5). Ante sucesos graves el juego <b>se pausa solo</b> y el móvil vibra (se desactiva en el calendario).';
-  TUTO[6][1] = 'La <b>campana</b> guarda todo lo que pasa; toca un suceso para ir a él. El botón <b>?</b> abre la ayuda y repite este recorrido. Añade el juego a la pantalla de inicio para jugar a pantalla completa. ¡Suerte!';
+  TUTO[6][1] = 'La <b>campana</b> guarda todo lo que pasa; toca un suceso para ir a él. En el menú <b>Mapa</b> tienes la ayuda (desde la que se repite este recorrido), la música y el sonido. Añade el juego a la pantalla de inicio para jugar a pantalla completa. ¡Suerte!';
 }
 let tutoPaso = 0;
 function tutorial(on = true, paso = 0) {
@@ -3755,6 +3760,7 @@ function pintaAyuda() {
     <div class="acc"><button class="pri" data-tu-ver>Ver el recorrido</button></div>`;
 }
 $('ayuda').addEventListener('click', e => { if (e.target.closest('.cerrar')) $('ayuda').hidden = true; else if (e.target.closest('[data-tu-ver]')) { $('ayuda').hidden = true; tutorial(true, 0); } });
+$('ayudaMBtn').onclick = () => { menu(null); $('ayuda').hidden = false; pintaAyuda(); };
 $('ayudaBtn').onclick = () => { const el = $('ayuda'); el.hidden = !el.hidden; if (!el.hidden) pintaAyuda(); };
 
 // ---------- Paneles movibles ----------
