@@ -172,7 +172,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #diploBtn{position:relative}#diploBtn[data-n]::after{content:attr(data-n);position:absolute;top:-3px;right:-2px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#ff453a;color:#fff;font:700 10.5px/17px var(--font);text-align:center}
 .dl-c em{font:700 10.5px/16px var(--font);min-width:16px;padding:0 4px;box-sizing:border-box;text-align:center;border-radius:999px;background:#ff453a;color:#fff;margin-left:4px}
 .ud.enemigo b{background:#3a3a3c}
-.ud.pila img{filter:brightness(var(--b)) contrast(1.12) drop-shadow(5px -5px 0 rgba(255,255,255,.45)) drop-shadow(5px -5px 0 rgba(255,255,255,.25)) drop-shadow(0 0 .7px var(--c)) drop-shadow(0 1px 3px rgba(0,0,0,.8))}.ud.pila{cursor:zoom-in}
+.ud.pila img{filter:brightness(var(--b)) contrast(1.12) drop-shadow(5px -5px 0 rgba(255,255,255,.45)) drop-shadow(5px -5px 0 rgba(255,255,255,.25)) drop-shadow(0 0 .7px var(--c)) drop-shadow(0 1px 3px rgba(0,0,0,.8))}.ud.pila{cursor:zoom-in}.ud.pila.mar::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(circle,rgba(64,170,255,.45),rgba(64,170,255,0) 70%);z-index:-1}
 #yoBox{display:none!important}   /* la insignia «Comandante · país» no aporta: Miguel la quitó */
 html,body{overscroll-behavior:none}body{touch-action:manipulation}   /* sin rebote ni zoom por doble toque fuera del globo */
 .pc{width:100%;min-height:32px;margin-top:6px;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:var(--ink);font:500 12.5px var(--font);cursor:pointer}
@@ -623,6 +623,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=91"></script>
+<script type="module" src="app.js?v=92"></script>
 </body>
 </html>
