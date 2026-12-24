@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=92';
+const V = 'v=94';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -760,7 +760,7 @@ function objetivosPanel() {
 }
 function vigilaObjetivos() {
   if (!S.jugador || S.victoria || S.derrota) return; const o = progresoObj(), tipo = o.conq >= OBJ.conquistas ? 'militar' : o.ali >= OBJ.alianzas ? 'diplomática' : null; if (!tipo) return;
-  S.victoria = tipo; if (TJ && !TJ.pausa) pausar(true); sfx('entrega', { tipo: 'victoria', txt: `¡Victoria ${tipo}!` });
+  S.victoria = tipo; sfx('entrega', { tipo: 'victoria', txt: `¡Victoria ${tipo}!` });
   const el = $('rendicion'), yo = S.jugador.pais;
   el.innerHTML = `${CERRAR}<div class="rd-cab"><span class="rd-fl">${bandera(yo)}</span><div><b>¡Victoria ${tipo}!</b><span>${esc(SOB.get(yo).nombre)} · comandante ${esc(S.jugador.nombre)}</span></div></div>
     <p>${tipo === 'militar' ? `Has conquistado ${o.conq} países.` : `Tienes ${o.ali} aliados a la vez.`} Puedes seguir jugando o empezar otra partida.</p>
@@ -1046,7 +1046,6 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-foco
 document.addEventListener('click', e => { if (!e.target.closest('#pantallaBtn')) return; const d = document; d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); });
 document.addEventListener('fullscreenchange', () => { const b = $('pantallaBtn'); if (b) b.textContent = document.fullscreenElement ? 'Salir de pantalla completa' : 'Pantalla completa'; });
 if (!document.documentElement.requestFullscreen) $('pantallaBtn')?.remove();   // iPhone: se consigue añadiendo el juego a la pantalla de inicio
-document.addEventListener('change', e => { if (e.target.id === 'autoPausa') { S.autoPausa = e.target.checked; snap(); } });
 const layers = { cRoads: 'roads', cRiv: 'riv', cAir: 'air', cPort: 'port', cEn: 'energy', cSky: 'skyOn', cLab: 'labels', cCity: 'cities', cUrb: 'urb', cInd: 'ind' };
 function syncLayers() { for (const [id, k] of Object.entries(layers)) S[k] = $(id).checked; $('leg').hidden = !S.energy; shared.sky.value = S.skyOn ? 1 : 0; applyCam(); }
 for (const id in layers) $(id).onchange = syncLayers;
@@ -1089,7 +1088,15 @@ const COMPACTO0 = new Intl.NumberFormat('es-ES', { notation: 'compact', maximumF
 const corto = c => c >= 1e5 ? COMPACTO0.format(c) : c >= 1e4 ? COMPACTO.format(c) : fmt(c);   // 15 275 → «15,3 mil» en el globo; la ficha da la cifra exacta
 const DOM_DE = Object.fromEntries(Object.entries(DESPLIEGA).flatMap(([d, ks]) => ks.map(k => [k, d])));
 const ICO = Object.fromEntries(ACTIVOS.flatMap(([, l]) => l.map(([k, nom, ico]) => [k, { nom, ico }])));
-const POR_BASE = 25, MAX_BASES = 8, GRUPO = 5, JUNTAR_PX = 54, POR_FILA = 5, PASO = 48, FILA = 62;
+const POR_BASE = 25, MAX_BASES = 8, GRUPO = 5, POR_FILA = 5;
+// Tamaño de los iconos de unidades según el zoom: el normal hasta ZOOM_ICO y, al acercar, crece hasta ×1,75 con el zoom
+// completo (Miguel). Separaciones, filas, fusión de sitios y zona que se puede tocar crecen igual (KI), para que no se monten
+const ZOOM_ICO = 6, ICO_MAX = 1.75;
+let KI = 1, JUNTAR_PX = 54, PASO = 48, FILA = 62;
+function escalaIconos() {
+  KI = 1 + (ICO_MAX - 1) * Math.min(1, Math.max(0, Math.log(S.zoom / ZOOM_ICO) / Math.log(ZMAX / ZOOM_ICO)));
+  JUNTAR_PX = 54 * KI; PASO = 48 * KI; FILA = 62 * KI; $('unidades').style.setProperty('--ki', KI.toFixed(3));
+}
 // Iconos que ocupa un grupo: uno por unidad si son menos de GRUPO, uno con globo si no
 // (g.res: unidades que tienen aquí su base y están fuera; se les guarda el hueco para que las demás no se muevan)
 const iconos = g => { let n = 0; for (const k of new Set([...g.t.keys(), ...(g.res?.keys() || [])])) { const c = (g.t.get(k) || 0) + (g.res?.get(k) || 0); n += c < GRUPO ? c : 1; } return n; };
@@ -1113,7 +1120,7 @@ function itemsDe(g) {
 }
 function caja(g, filas = itemsDe(g)) {
   const w = Math.max(...filas.map(f => f.w));
-  return { x0: g.x - w / 2, x1: g.x + w / 2, y0: g.y - 37, y1: g.y + (filas.length - 1) * FILA + 26 };
+  return { x0: g.x - w / 2, x1: g.x + w / 2, y0: g.y - 37 * KI, y1: g.y + (filas.length - 1) * FILA + 26 * KI };
 }
 const pisan = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 function bases(sob) {
@@ -1663,11 +1670,6 @@ $('registro').addEventListener('click', e => {
   if (l.pais) select(l.pais, true); else { const [lo, la] = uvToLonLat(...toUV(V3(l.pos))); animateTo({ lon: lo, lat: la, zoom: Math.max(8, S.zoom) }); }
 });
 $('regBtn').onclick = () => { const el = $('registro'); el.hidden = !el.hidden; if (!el.hidden) { logNuevos = 0; pintaRegBtn(); pintaRegistro(); } };
-// Pausa automática ante sucesos graves (se puede desactivar en el calendario)
-// Tras reanudar, un minuto sin pausas automáticas: si no, en una guerra con varios países cada ofensiva volvía a pausar
-// nada más reanudar y parecía que el juego no se podía reanudar
-let reanudado = -Infinity;
-function pausaAuto(motivo) { if (S.autoPausa === false || !TJ || TJ.pausa || !S.jugador || performance.now() - reanudado < 60000) return; pausar(true); setTimeout(() => aviso('Pausa automática: ' + motivo.replace(/^./, c => c.toLowerCase()), 'malo'), 0); }
 // Sonido sintetizado (sin archivos): disparos, explosiones, avisos. Se activa tras el primer clic, como exigen los navegadores
 // Música de fondo (web/musica/tema.mp3, generada con Magnific): arranca con el primer toque o clic, como exige el navegador,
 // en bucle y con fundido; se silencia con el botón de la barra o en «Mapa» y la preferencia se guarda en este navegador
@@ -1702,15 +1704,19 @@ const SEN = { alarma: ['⚠️', '#ff453a'], nuclear: ['☢️', '#ffd60a'], dip
 function senal(tipo, txt, donde) {
   const [ic, col] = SEN[tipo] || SEN.alarma, el = $('senal'), f = $('destello');
   el.style.setProperty('--c', col); f.style.setProperty('--c', col);
-  el.innerHTML = `<span>${ic}</span><b>${esc(txt)}</b>${donde ? '<i>Ver ›</i>' : ''}`; el._donde = donde || null; el.hidden = false;
+  if (MOVIL.matches && tipo === 'combate' && !$('batalla').hidden) { f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); return; }   // en móvil la barra de batalla ya lo cuenta: solo el destello
+  el.innerHTML = `<span>${ic}</span><b>${esc(txt)}</b>${donde ? '<i>Ver ›</i>' : ''}<button class="sx" aria-label="Cerrar el aviso">${XS}</button>`; el._donde = donde || null; el.hidden = false; senal.ult = performance.now();
+  if (MOVIL.matches && performance.now() - avisoT < 400) avisoUlt?.remove();   // en móvil, un solo cartel por suceso: el aviso que acaba de salir sobra
   for (const x of [el, f]) { x.classList.remove('on'); void x.offsetWidth; x.classList.add('on'); }
   clearTimeout(senal.t); senal.t = setTimeout(() => { el.hidden = true; }, 4500);
 }
-$('senal').addEventListener('click', () => {
-  const d = $('senal')._donde; $('senal').hidden = true; if (!d) return;
+const XS = '<svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+$('senal').addEventListener('click', e => {
+  const d = $('senal')._donde; $('senal').hidden = true; if (!d || e.target.closest('.sx')) return;
   if (d.pais) return select(d.pais, true);
-  const [lo, la] = uvToLonLat(...toUV(V3(d.pos || d))); animateTo({ lon: lo, lat: la, zoom: Math.max(7, S.zoom) });
+  const [lo, la] = uvToLonLat(...toUV(V3(d.pos || d))); verEn(lo, la, Math.max(7, S.zoom));
 });
+$('senal').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('senal').click(); } });
 // Combate que suena pero no se ve: un cartel lo dice (como mucho cada 12 s)
 function fueraDeVista(p) {
   const v = V3(p).normalize(), s = v.clone().multiplyScalar(R + .3).project(camera), x = (s.x + 1) / 2 * innerWidth, y = (1 - s.y) / 2 * innerHeight;
@@ -1778,7 +1784,7 @@ function ofensiva(pais, t, P) {
   }
   if (!n) return;
   aviso(`${SOB.get(pais).nombre} lanza una ofensiva contra ${o.nombre}: ${k} ${k === 1 ? 'grupo' : 'grupos'} en camino`, 'malo', { pos: o.pos });
-  sfx('alarma', { txt: `${SOB.get(pais).nombre} ataca ${o.nombre}`, donde: { pos: o.pos } }); pausaAuto(`${SOB.get(pais).nombre} te ataca en ${o.nombre}`); snap();
+  sfx('alarma', { txt: `${SOB.get(pais).nombre} ataca ${o.nombre}`, donde: { pos: o.pos } }); snap();
 }
 // Asaltantes en posición: además de combatir con tus unidades (batalla), dañan tus instalaciones a su alcance
 function asaltos(E, t, dias) {
@@ -1791,7 +1797,7 @@ function asaltos(E, t, dias) {
     const r = S.danos[blanco.id] ??= { hp: blanco.max, max: blanco.max, pos: A3(blanco.pos), nombre: blanco.nombre, tipo: blanco.tipo };
     r.hp -= e.n * (c.dano_inst || c.ataque) * c.disparos_dia * dias * f; r.ult = ahora(); dirty = true;
     if (Math.random() < .08) disparo(e.pos, A3(blanco.pos), c, 'inst', true);
-    if (r.hp <= 0) { r.hp = 0; aviso(`${SOB.get(pais).nombre} destruye ${blanco.tipo.toLowerCase()} ${blanco.nombre}`, 'malo', { pos: r.pos }); }
+    if (r.hp <= 0) { r.hp = 0; aviso(`${SOB.get(pais).nombre} destruye ${blanco.tipo.toLowerCase()} ${blanco.nombre}`, 'malo', { pos: r.pos }, true); }
   }
 }
 // Represalia nuclear: la potencia atacada (o su aliado nuclear con defensa automática) responde contra tu ciudad más cercana
@@ -1802,7 +1808,7 @@ function represalia(r) {
   const t = ahora(), km = angKm(origen, V3(blanco.pos)), k = 'cabezas_nucleares';
   (S.vuelos ??= []).push({ k, n: 1, de: A3(origen), a: [...blanco.pos], sale: t, llega: t + Math.max(VUELO_MIN_H, km / CU[k].misil.vuelo_kmh) * 36e5, nombre: blanco.nombre, pais: yo, enemigo: r.pais });
   if (!S.guerra?.[r.pais]) { diplo(r.pais).estado = 'guerra'; guerra(r.pais, { porEllos: true }); }
-  aviso(`¡${x.nombre} lanza un misil nuclear contra ${blanco.nombre}!`, 'malo', { pos: blanco.pos }); sfx('alarma', { tipo: 'nuclear', txt: `Misil nuclear de ${x.nombre} hacia ${blanco.nombre}`, donde: { pos: blanco.pos } }); pausaAuto(`${x.nombre} ha lanzado un misil nuclear contra ti`);
+  aviso(`¡${x.nombre} lanza un misil nuclear contra ${blanco.nombre}!`, 'malo', { pos: blanco.pos }); sfx('alarma', { tipo: 'nuclear', txt: `Misil nuclear de ${x.nombre} hacia ${blanco.nombre}`, donde: { pos: blanco.pos } });
 }
 function refuerzos(pais, hacia, atac) {
   const G = guerra(pais), t = ahora();
@@ -1911,7 +1917,7 @@ function vigilaSoberania() {
   }
   if (S.jugador && !S.derrota && S.ejercito && soberania(S.jugador.pais) <= RINDE) derrota();
   const sy = S.jugador && S.ejercito ? soberania(S.jugador.pais) : 1;
-  if (sy < .5 && !S.alerta50) { S.alerta50 = true; aviso(`Tu soberanía ha caído al ${fmt(sy * 100)} %: si baja del 15 %, tu país se rinde`, 'malo', { pais: S.jugador.pais }); sfx('alarma', { txt: `Tu soberanía ha caído al ${fmt(sy * 100)} %`, donde: { pais: S.jugador.pais } }); pausaAuto('tu soberanía ha caído por debajo del 50 %'); } else if (sy > .6) S.alerta50 = false;
+  if (sy < .5 && !S.alerta50) { S.alerta50 = true; aviso(`Tu soberanía ha caído al ${fmt(sy * 100)} %: si baja del 15 %, tu país se rinde`, 'malo', { pais: S.jugador.pais }); sfx('alarma', { txt: `Tu soberanía ha caído al ${fmt(sy * 100)} %`, donde: { pais: S.jugador.pais } }); } else if (sy > .6) S.alerta50 = false;
 }
 function rendicion(pais) {
   const G = guerra(pais), n = SOB.get(pais);
@@ -2148,19 +2154,24 @@ function catDe(txt) {
   if (/pedido|entregad|fondos|tienda|sat[eé]lite|base|presupuesto|construy/i.test(txt)) return 'economia';
   return 'general';
 }
-function aviso(txt, tipo = '', donde = null) {
+let avisoUlt = null, avisoT = -1e9;   // el último aviso que salió (en móvil, el cartel de arriba lo sustituye)
+// soloRegistro: sucesos menores (instalaciones destruidas, bajas) que van al registro sin cartel en pantalla (Miguel)
+function aviso(txt, tipo = '', donde = null, soloRegistro = false) {
   LOG.unshift({ t: ahora(), txt, tipo, cat: catDe(txt), ...(donde?.pais ? { pais: donde.pais } : donde ? { pos: A3(donde.pos || donde) } : {}) }); if (LOG.length > 400) LOG.pop();
   logNuevos++; pintaRegBtn(); if (!$('registro').hidden) pintaRegistro();
-  if (tipo === 'malo' && /declara la guerra|entran en guerra|cumple su ultimátum/.test(txt)) { sfx('alarma', { txt, donde }); pausaAuto(txt); }
-  const el = document.createElement('div'); el.className = 'aviso ' + tipo; el.textContent = txt;
+  if (tipo === 'malo' && /declara la guerra|entran en guerra|cumple su ultimátum/.test(txt)) sfx('alarma', { txt, donde });   // sin pausa: el tiempo sigue
+  if (soloRegistro) return;
+  if (MOVIL.matches && (performance.now() - (senal.ult || -1e9) < 400 || /^¡Comienza la batalla/.test(txt))) return;   // en móvil, sin repetir lo que ya cuentan el cartel de arriba o la barra de batalla
+  const el = document.createElement('div'); el.className = 'aviso ' + tipo; el.textContent = txt; avisoUlt = el; avisoT = performance.now();
   $('avisos').prepend(el); setTimeout(() => el.classList.add('fuera'), 5500); setTimeout(() => el.remove(), 6200);
-  while ($('avisos').children.length > 4) $('avisos').lastChild.remove();
+  while ($('avisos').children.length > (MOVIL.matches ? 1 : 4)) $('avisos').lastChild.remove();   // en móvil, uno a la vez (todos quedan en el registro)
 }
+$('avisos').addEventListener('click', e => e.target.closest('.aviso')?.remove());   // en móvil, tocar un aviso lo quita
 const perdidas = new Map();
 setInterval(() => { // las bajas se agrupan para no saturar; durante una batalla ya salen en su panel
   if (!perdidas.size) return;
   if (!$('batalla').hidden) { perdidas.clear(); return; }
-  aviso('Bajas: ' + [...perdidas].map(([k, c]) => `${fmt(c)} ${(c === 1 ? SING[k] : ICO[k].nom).toLowerCase()}`).join(', '), 'malo');
+  aviso('Bajas: ' + [...perdidas].map(([k, c]) => `${fmt(c)} ${(c === 1 ? SING[k] : ICO[k].nom).toLowerCase()}`).join(', '), 'malo', null, true);
   perdidas.clear();
 }, 3000);
 
@@ -2262,7 +2273,7 @@ const barraSalud = (hp, max) => { const p = salud(hp, max); return `<span class=
 // - Fuego enemigo: cada guarnición (y cada base aérea con defensa) dispara una vez y reparte su daño entre tus grupos
 //   a su alcance, en proporción al número de unidades de cada uno.
 function batalla(atac, dias, E) {
-  const propio = E.pais, enemigos = new Set(), armadas = new Map(), M = { tiros: 0, ellos: 0, hecho: 0, vistos: new Set(), municionDias: 0, fuego: [] };
+  const propio = E.pais, enemigos = new Set(), armadas = new Map(), M = { tiros: 0, ellos: 0, hecho: 0, vistos: new Set(), municionDias: 0, fuego: [], paises: new Set() };   // paises: contra quién se combate
   // Refuerzos de países en guerra contigo que están en camino o combatiendo: luchan estén donde estén
   const movil = [];
   for (const pais in S.guerra || {}) for (const e of guarnicion(pais)) if (enMarchaE(e) && e.hp > 0) movil.push(e);
@@ -2286,7 +2297,7 @@ function batalla(atac, dias, E) {
   for (const e of enemigos) {
     if (e.hp <= 0) continue; const ce = CU[e.k], pe = V3(e.pos), alc = Math.max(ce.alcance_km, 1) + 5;
     const bl = atac.filter(g => ce.contra[CU[g.k].clase] > 0 && angKm(pe, V3(g.pos)) <= alc);
-    if (bl.length) { reparte(Math.ceil(e.hp / ce.vida) * ce.ataque * ce.disparos_dia * dias, bl, g => ce.contra[CU[g.k].clase]); M.fuego.push([e.pos, bl[Math.floor(Math.random() * bl.length)].pos, ce, CU[bl[0].k].clase]); }
+    if (bl.length) { M.paises.add(e.pais); reparte(Math.ceil(e.hp / ce.vida) * ce.ataque * ce.disparos_dia * dias, bl, g => ce.contra[CU[g.k].clase]); M.fuego.push([e.pos, bl[Math.floor(Math.random() * bl.length)].pos, ce, CU[bl[0].k].clase]); }
   }
   for (const i of armadas.values()) {
     if (vidaInst(i) <= 0) continue;
@@ -2307,7 +2318,7 @@ function batalla(atac, dias, E) {
     blancos.sort((a, b) => a.pri - b.pri || a.d - b.d);
     // vida enemiga al alcance (para la barra de batalla) y un disparo visual hacia el primer blanco
     // (cada blanco cuenta una sola vez aunque lo tengan a tiro varios grupos)
-    for (const b of blancos) { const q = b.e || b.i.id; if (!M.vistos.has(q)) { M.vistos.add(q); M.ellos += b.e ? b.e.hp : vidaInst(b.i); } }
+    for (const b of blancos) { const q = b.e || b.i.id; M.paises.add(b.e ? b.e.pais : b.i.sob); if (!M.vistos.has(q)) { M.vistos.add(q); M.ellos += b.e ? b.e.hp : vidaInst(b.i); } }
     if (blancos[0]) M.fuego.push([g._orb ? A3(g._orb[0]) : g.pos, blancos[0].e ? blancos[0].e.pos : A3(blancos[0].i.pos), c, blancos[0].e ? CU[blancos[0].e.k].clase : 'inst', !blancos[0].e]);
     if (g.mun != null) M.municionDias = Math.max(M.municionDias, g.mun / Math.max(1, g.n * c.disparos_dia)); else M.municionDias = Infinity;
     for (const b of blancos) {
@@ -2317,7 +2328,7 @@ function batalla(atac, dias, E) {
       const i = b.i; S.danos ??= {}; if (!c.dano_inst) continue;
       const r = S.danos[i.id] ??= { hp: i.max, max: i.max, pos: A3(i.pos), nombre: i.nombre, tipo: i.tipo };
       const disp = dano / c.ataque, d = Math.min(disp * c.dano_inst, r.hp); r.hp -= d; M.hecho += d; r.ult = ahora(); dano -= d / c.dano_inst * c.ataque; dirty = true;
-      if (r.hp <= 0) { const t = `${i.tipo} ${i.nombre} ${/^(Aeropuerto|Aeródromo|Puerto)/.test(i.tipo) ? 'destruido' : 'destruida'}`; aviso(t, 'bueno'); anotaLog(i.sob, t); }
+      if (r.hp <= 0) { const t = `${i.tipo} ${i.nombre} ${/^(Aeropuerto|Aeródromo|Puerto)/.test(i.tipo) ? 'destruido' : 'destruida'}`; aviso(t, 'bueno', { pos: i.pos }, true); anotaLog(i.sob, t); }
     }
     M.tiros += tiros0 - Math.max(0, dano) / c.ataque;
     // Gasta munición por los disparos hechos (si no había blancos, no dispara); sin munición, vuelve a rearmarse
@@ -2328,10 +2339,11 @@ function batalla(atac, dias, E) {
   }
   for (const [pais, p] of atacados) refuerzos(pais, p, atac);
   if (atacados.size) BAT.pais = [...atacados.keys()][0];
+  for (const p of atacados.keys()) M.paises.add(p);
   // Daño recibido
   let recibido = 0;
   for (const g of atac) recibido += g._recibe || 0;
-  modoBatalla(atac, M, recibido, dias);
+  modoBatalla(atac, M, recibido);
   for (const g of atac) {
     if (!(g._recibe > 0)) continue;
     const antes = g.n; g.hp = Math.max(0, g.hp - g._recibe); g.n = Math.ceil(g.hp / CU[g.k].vida); g.ult = ahora();
@@ -2340,32 +2352,28 @@ function batalla(atac, dias, E) {
   }
 }
 
-// --- Modo batalla: dura ~1 minuto real, con barra de batalla y efectos visuales ---
-// Al detectar un enfrentamiento se estima lo que le queda en tiempo de juego (lo que tarda un bando en caer o en quedarse
-// sin munición, según el daño que se está haciendo) y se ajusta el reloj para que dure unos BAT_MS ms reales: cámara lenta
-// si iba a ser más corto y rápida si iba a ser más largo. Al acabar, el reloj vuelve a su ritmo.
-const BAT_MS = 60000, BAT_COLA = 8000;        // duración objetivo; si se pasa, lo que quede se resuelve en ~BAT_COLA
-const BAT_LENTA = 300, BAT_RAPIDA = 60;       // topes de la cámara lenta y de la rápida (veces el ritmo normal)
-const BAT = { on: false, ini: 0, ult: 0, nom: '', nos0: 0, ellos0: 0, nos: 0, ellos: 0, k: 0, prev: 0, sinMun: false, refr: 0 }; // k: ritmo en batalla (se fija al empezar)
-function modoBatalla(atac, M, recibido, dias) {
+// --- Modo batalla: barra de batalla y efectos visuales ---
+// Las batallas van en tiempo real, como el resto del juego: ni cámara lenta ni rápida. El reloj solo cambia de velocidad
+// si el jugador pulsa ×1, ×2 o ×5 (Miguel). Duran lo que tarde un bando en caer, retirarse o quedarse sin munición.
+const BAT = { on: false, ini: 0, ult: 0, nom: '', nos0: 0, ellos0: 0, nos: 0, ellos: 0, prev: 0, sinMun: false, refr: 0 };
+function modoBatalla(atac, M, recibido) {
   const now = performance.now();
   if (!(M.tiros > 0 || recibido > 0)) return;
-  const nos = atac.reduce((s, g) => s + g.hp, 0), nosMax = atac.reduce((s, g) => s + g.nMax * CU[g.k].vida, 0);
+  // Vida de cada bando ya descontado el daño de este instante: si no, al caer el último quedaba un resto y no se daba por victoria o derrota
+  const nos = atac.reduce((s, g) => s + Math.max(0, g.hp - (g._recibe || 0)), 0), ellos = Math.max(0, M.ellos - M.hecho), nosMax = atac.reduce((s, g) => s + g.nMax * CU[g.k].vida, 0);
   if (!BAT.on) {
-    Object.assign(BAT, { on: true, ini: now, nom: atac[0].objNom || atac[0].lugar, nos0: nosMax, ellos0: Math.max(M.ellos, 1), k: TJ.k || K_T, prev: now });
-    $('batalla').hidden = false; aviso(`¡Comienza la batalla en ${BAT.nom}!`, 'malo', atac[0].pos); sfx('alarma', { tipo: 'combate', txt: `Batalla en ${BAT.nom}`, donde: { pos: atac[0].pos } });
-    $('batLog').innerHTML = ''; bajasPend.clear(); BAT.pais = null; $('batSobF').hidden = true;
+    // Una pausa de unos segundos sin disparos cierra la batalla; si se reanuda poco después en el mismo sitio, es la misma
+    // (conserva su registro de bajas y, si la ocultaste, sigue oculta). El cartel «Batalla en…», la alarma y el aviso salen
+    // una sola vez por conflicto: la primera vez que combates contra ese país en esta guerra (Miguel)
+    const sigue = now - (BAT.fin || -1e9) < 60000 && BAT.pos && angKm(V3(BAT.pos), V3(atac[0].pos)) < 300;
+    const paises = [...M.paises].filter(p => S.guerra?.[p]), nuevo = paises.length ? paises.some(p => !S.guerra[p].anunciada) : !sigue;
+    for (const p of paises) S.guerra[p].anunciada = true;
+    Object.assign(BAT, { on: true, ini: now, iniJ: ahora(), nom: sigue ? BAT.nom : atac[0].objNom || atac[0].lugar, pos: sigue ? BAT.pos : [...atac[0].pos], nos0: nosMax, ellos0: Math.max(M.ellos, 1), prev: now });
+    if (!sigue) { BAT.oculta = false; $('batLog').innerHTML = ''; bajasPend.clear(); BAT.pais = null; $('batSobF').hidden = true; }
+    formaBatalla(); if (!BAT.oculta) $('batalla').hidden = false;
+    if (nuevo) { aviso(`¡Comienza la batalla en ${BAT.nom}!`, 'malo', atac[0].pos); sfx('alarma', { tipo: 'combate', txt: `Batalla en ${BAT.nom}`, donde: { pos: atac[0].pos } }); snap(); }
   }
-  BAT.ult = now; BAT.nos = nos; BAT.ellos = M.ellos; BAT.ellos0 = Math.max(BAT.ellos0, M.ellos); BAT.nos0 = Math.max(BAT.nos0, nosMax); BAT.sinMun = M.municionDias < .01;
-  // Duración restante estimada (días de juego): caer nosotros, caer ellos o agotar la munición
-  const dpsEllos = dias > 0 ? recibido / dias : 0;
-  const dpsNos = dias > 0 ? M.hecho / dias : 0;
-  const resta = Math.min(dpsNos > 0 ? M.ellos / dpsNos : 30, dpsEllos > 0 ? nos / dpsEllos : 30, M.municionDias, 30);
-  // Lo que queda de batalla debe ocupar el tiempo real que falta. Pasado el minuto (p. ej. si llegan refuerzos) ya no hay
-  // cámara lenta: el reloj va a su ritmo o más deprisa, para que se resuelva pronto.
-  const falta = BAT_MS - (now - BAT.ini);
-  const kObj = Math.min(K_T * BAT_RAPIDA, Math.max(falta > 0 ? K_T / BAT_LENTA : KN(), resta * 864e5 / Math.max(falta, BAT_COLA)));
-  BAT.k = BAT.k * .8 + kObj * .2; ritmo(BAT.k);
+  BAT.ult = now; BAT.tJ = ahora(); BAT.nos = nos; BAT.ellos = ellos; BAT.ellos0 = Math.max(BAT.ellos0, M.ellos); BAT.nos0 = Math.max(BAT.nos0, nosMax); BAT.sinMun = M.municionDias < .01;
   // Efectos: unos pocos proyectiles por segundo real por cada línea de fuego
   const dtR = Math.min(.1, (now - BAT.prev) / 1000); BAT.prev = now;
   for (const [de, a, c, clase, inst] of M.fuego) if (Math.random() < dtR * 2.2) disparo(de, a, c, clase, inst);
@@ -2401,36 +2409,49 @@ function vuelcaBajas() {
 }
 function finBatalla() {
   vuelcaBajas();
-  BAT.on = false; ritmo(KN());
+  BAT.on = false; BAT.fin = performance.now();
   const nos = BAT.nos / BAT.nos0, ellos = BAT.ellos / BAT.ellos0;
   const res = nos <= .001 ? ['Derrota', 'malo'] : ellos <= .001 ? ['Victoria', 'bueno'] : BAT.sinMun ? ['Retirada: sin munición', ''] : ['Fin del enfrentamiento', ''];
-  $('batTit').textContent = `${res[0]} · ${BAT.nom}`; $('batalla').className = 'box mov ' + res[1];
-  $('batRit').textContent = `Duró ${Math.round((BAT.ult - BAT.ini) / 1000)} s reales`;
-  aviso(`${res[0]} en ${BAT.nom}`, res[1]);
-  setTimeout(() => { if (!BAT.on) $('batalla').hidden = true; }, 15000);   // tiempo para leer el registro de bajas
+  $('batTit').textContent = `${res[0]} · ${BAT.nom}`; $('batalla').classList.remove('bueno', 'malo'); if (res[1]) $('batalla').classList.add(res[1]);
+  $('batRit').textContent = `Duró ${durJ((BAT.tJ - BAT.iniJ) / 36e5)} de juego · ${crono(BAT.ult - BAT.ini)} reales`; $('batT').textContent = crono(BAT.ult - BAT.ini);
+  // Victoria o derrota se avisan al momento; un final sin vencedor, solo si la batalla no se reanuda en 10 s (si no, cada
+  // pausa en los disparos lanzaba otro «Fin del enfrentamiento»)
+  const fin = BAT.fin, nom = BAT.nom;
+  if (res[1]) aviso(`${res[0]} en ${nom}`, res[1]); else setTimeout(() => { if (!BAT.on && BAT.fin === fin) aviso(`${res[0]} en ${nom}`); }, 10000);
+  setTimeout(() => { if (!BAT.on && BAT.fin === fin) $('batalla').hidden = true; }, 15000);   // tiempo para leer el registro de bajas
 }
-// Con la pestaña oculta no se dibuja, pero el reloj sigue: que no corra a cámara rápida sin nadie mirando
-document.addEventListener('visibilitychange', () => { if (document.hidden && BAT.on && BAT.k > KN()) { BAT.k = KN(); ritmo(KN()); } });
+// Tiempo real que lleva la batalla: «45 s», «3:20»
+const crono = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 function pintaBatalla(now) {
   if (BAT.on && TJ?.pausa) { const d = now - (BAT.pinta || now); BAT.ini += d; BAT.ult += d; }   // la pausa no cuenta
   BAT.pinta = now;
   if (BAT.on && now - BAT.ult > 1800) finBatalla();     // sin disparos ni daños: se acabó
   if (!BAT.on) return;
   if (now - bajasT > 900) { bajasT = now; vuelcaBajas(); }
-  const nos = salud(BAT.nos, BAT.nos0), ellos = salud(BAT.ellos, BAT.ellos0), dur = (now - BAT.ini) / 1000;
-  $('batalla').className = 'box mov';
+  const nos = salud(BAT.nos, BAT.nos0), ellos = salud(BAT.ellos, BAT.ellos0);
+  $('batalla').classList.remove('bueno', 'malo');
   $('batTit').textContent = `Batalla en ${BAT.nom}`;
-  $('batNos').style.width = nos + '%'; $('batNosP').textContent = Math.floor(nos) + ' %';
-  $('batEllos').style.width = ellos + '%'; $('batEllosP').textContent = Math.floor(ellos) + ' %';
+  $('batNos').style.width = $('batMNos').style.width = nos + '%'; $('batNosP').textContent = $('batMNosP').textContent = Math.floor(nos) + ' %';
+  $('batEllos').style.width = $('batMEllos').style.width = ellos + '%'; $('batEllosP').textContent = $('batMEllosP').textContent = Math.floor(ellos) + ' %';
+  $('batT').textContent = crono(now - BAT.ini);
   if (BAT.pais && now - (BAT.sobT || 0) > 250) {
     BAT.sobT = now; const sb = soberania(BAT.pais) * 100;
     $('batSobF').hidden = false; $('batSobN').textContent = 'Soberanía ' + bandera(BAT.pais);
     $('batSob').style.width = sb + '%'; $('batSobP').textContent = Math.floor(sb) + ' %';
   }
-  $('batProg').style.width = Math.min(100, Math.max(100 - Math.min(nos, ellos), dur / (BAT_MS / 1000) * 100)) + '%';
-  $('batRit').textContent = `${BAT.k > K_T * 1.05 ? `Cámara rápida ×${fmt(BAT.k / K_T, 1)}` : K_T / BAT.k < 1.05 ? 'Ritmo normal' : `Cámara lenta ×${fmt(K_T / BAT.k)}`} · ${Math.floor(dur)} s`;
+  $('batProg').style.width = 100 - Math.min(nos, ellos) + '%';
+  $('batRit').textContent = `${durJ((BAT.tJ - BAT.iniJ) / 36e5)} de juego · ${crono(now - BAT.ini)} reales`;
 }
-$('batIr').onclick = () => { const g = (S.ejercito?.g || []).find(g => g.estado === 'atacando'); if (g) { const [lon, lat] = uvToLonLat(...toUV(V3(g.pos))); animateTo({ lon, lat, zoom: Math.max(S.zoom, 6) }); } };
+// «Ver» centra la batalla (también cuando te defiendes y no hay grupos tuyos atacando)
+$('batIr').onclick = () => { const p = (S.ejercito?.g || []).find(g => g.estado === 'atacando')?.pos || BAT.pos; if (p) { const [lon, lat] = uvToLonLat(...toUV(V3(p))); verEn(lon, lat, Math.max(S.zoom, 6)); } };
+// En móvil la barra de batalla es compacta (una línea con las dos barras de fuerzas) para no tapar el combate; al tocarla
+// se despliega con el registro de bajas. La ✕ la oculta hasta la próxima batalla.
+let batGrande = false;
+function formaBatalla() { const c = MOVIL.matches && !batGrande; $('batalla').classList.toggle('compacta', c); $('batPl').setAttribute('aria-expanded', !c); $('batPl').setAttribute('aria-label', c ? 'Ver el detalle de la batalla' : 'Plegar la barra de batalla'); }
+$('batPl').onclick = () => { batGrande = !batGrande; formaBatalla(); };
+$('batX').onclick = () => { $('batalla').hidden = true; BAT.oculta = true; };
+$('batalla').addEventListener('click', e => { if (MOVIL.matches && !e.target.closest('button,.bt-log')) { batGrande = !batGrande; formaBatalla(); } });
+MOVIL.addEventListener('change', formaBatalla);
 
 // Proyectiles (misiles, bombas, proyectiles, torpedos, trazadoras) y explosiones sobre el globo
 const FX = [], fxEl = $('efectos'), EF = 'iconos/efectos/';
@@ -2481,15 +2502,18 @@ function pintaEfectos(now) {
 // llegar daña todo lo que hay en su radio (instalaciones y unidades de cualquier bando, también las tuyas). Atacar un país
 // es entrar en guerra con él; un arma nuclear, además, hunde tu relación con el mundo entero.
 // Ventana de confirmación para lo que no tiene vuelta atrás. Devuelve una promesa con true si se acepta
-let confirmaFin = null;
+let confirmaFin = null, confirmaT = 0;
+// En táctil, al tocar el mapa la ventana se abre al levantar el dedo y el navegador manda después el «clic» de ese mismo toque,
+// que caería en la ventana (cancelando o, peor, aceptando el ataque): se ignoran los clics de los primeros 350 ms
+const confirmaLista = () => performance.now() - confirmaT > 350;
 function confirma(titulo, texto, ok = 'Confirmar') {
   const el = $('confirma'); confirmaFin?.(false);
   el.innerHTML = `<b>${esc(titulo)}</b><p>${texto}</p><div class="acc"><button class="sec" data-no>Cancelar</button><button class="pri peligro" data-si>${esc(ok)}</button></div>`;
-  el.hidden = false; $('velo2').hidden = false; el.querySelector('[data-si]').focus();
+  el.hidden = false; $('velo2').hidden = false; confirmaT = performance.now(); el.querySelector('[data-si]').focus();
   return new Promise(fin => { confirmaFin = si => { confirmaFin = null; el.hidden = true; $('velo2').hidden = true; fin(si); }; });
 }
-$('confirma').addEventListener('click', e => { if (e.target.closest('[data-si]')) confirmaFin?.(true); else if (e.target.closest('[data-no]')) confirmaFin?.(false); });
-$('velo2').addEventListener('click', () => confirmaFin?.(false));
+$('confirma').addEventListener('click', e => { if (!confirmaLista()) return; if (e.target.closest('[data-si]')) confirmaFin?.(true); else if (e.target.closest('[data-no]')) confirmaFin?.(false); });
+$('velo2').addEventListener('click', () => { if (confirmaLista()) confirmaFin?.(false); });
 function lanzar(L, p, conf) {
   const yo = S.jugador.pais, sob = byId.get(idAt(...toUV(p)).o)?.jug, km = g => angKm(V3(g.pos), p);
   if (sob === yo) { aviso('Ese punto está en tu territorio: elige un objetivo extranjero', 'malo'); return; }
@@ -2644,7 +2668,7 @@ function enemigoEl() {
   el.innerHTML = '<img alt=""><b>?</b><i class="hpb mal"><s></s></i><span class="fl"></span>'; unidadesEl.appendChild(el); return el;
 }
 function enemigoEn(cx, cy) {
-  for (const el of poolE) if (el.style.display !== 'none' && Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy) < 22) return el._en;
+  for (const el of poolE) if (el.style.display !== 'none' && Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy) < 22 * KI) return el._en;
   return null;
 }
 function unidadEl() {
@@ -2699,9 +2723,9 @@ const MAR_PX = 34;
 function alMar(puerto, x, y, W, H) {
   const o = V3(puerto).multiplyScalar(R + .3).project(camera), ox = (o.x + 1) / 2 * W, oy = (1 - o.y) / 2 * H, agua = (a, b) => { const uv = pickUV(a, b); return uv && idAt(...uv).z !== 3; };
   let dx = x - ox, dy = y - oy, l = Math.hypot(dx, dy);
-  if (l >= MAR_PX) return [x, y];
+  if (l >= MAR_PX * KI) return [x, y];
   const dirs = l > .5 ? [[dx / l, dy / l]] : []; for (let i = 0; i < 12; i++) dirs.push([Math.cos(i * Math.PI / 6), Math.sin(i * Math.PI / 6)]);
-  for (const [a, b] of dirs) { const nx = ox + a * MAR_PX, ny = oy + b * MAR_PX; if (agua(nx, ny)) return [nx, ny]; }
+  for (const [a, b] of dirs) { const nx = ox + a * MAR_PX * KI, ny = oy + b * MAR_PX * KI; if (agua(nx, ny)) return [nx, ny]; }
   return [x, y];
 }
 // Acerca un punto de pantalla (hasta 28 px) a tierra de su país, o al agua si son barcos: un icono suelto de una ciudad de
@@ -2723,7 +2747,7 @@ function pintaPila(el, k, total, x, y, det, w) {
   el.className = 'ud pila'; el._info = null; el._pila = { w, det, k };
   el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.display = '';
 }
-function pilaEn(cx, cy) { for (const el of [...pool, ...poolE]) if (el.style.display !== 'none' && el._pila && Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy) < 24) return el._pila; return null; }
+function pilaEn(cx, cy) { for (const el of [...pool, ...poolE]) if (el.style.display !== 'none' && el._pila && Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy) < 24 * KI) return el._pila; return null; }
 function abrePila(p) { const [lo, la] = uvToLonLat(...toUV(V3(p.w))); animateTo({ lon: lo, lat: la, zoom: Math.min(ZMAX, Math.max(S.zoom * 2.2, 5)) }); }
 // Sonido corto al seleccionar, según el tipo (el de más unidades de la selección): sonar, bocina, reactor, rotor, motor, radio…
 function sonidoSel() {
@@ -2747,7 +2771,7 @@ function sonidoSel() {
   else { ruido(0, .06, .12, 'highpass', 1800); osc('square', 1150, 0, .06, .08, .045, 2500); }                                      // radio: chasquido y pitido
 }
 function drawUnits(W, H, cam) {
-  pintaBases(W, H, cam); pintaZonas(W, H, cam);
+  escalaIconos(); pintaBases(W, H, cam); pintaZonas(W, H, cam);
   let used = 0, usedD = 0, usedE = 0;
   const E = ejercito();
   if (E) {
@@ -2897,7 +2921,7 @@ const SING = { efectivos_activos: 'Efectivo en activo', reservistas: 'Reservista
   nuclear_tactico: 'Misil nuclear táctico', nuclear_medio: 'Misil nuclear de medio alcance', cabezas_nucleares: 'Misil nuclear intercontinental', termonuclear: 'Misil termonuclear' };
 const nomU = (k, c) => c === 1 ? SING[k] : ICO[k].nom;
 function unidadEn(cx, cy) { // icono bajo el puntero (no captan eventos para no estorbar al arrastre del globo)
-  let best = null, bd = 24;
+  let best = null, bd = 24 * KI;
   for (const el of pool) {
     if (el.style.display === 'none' || !el._info) continue;
     const d = Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy);
@@ -2980,7 +3004,8 @@ function pintaOrdenes(soloLista) {
   const misiles = L.some(g => ES_MISIL(g.k)), soloMisiles = L.every(g => ES_MISIL(g.k));
   const sinAtaque = [...new Set(L.filter(g => !CU[g.k].ataque && !ES_MISIL(g.k)).map(g => ICO[g.k].nom))];
   const toca = TACTIL ? 'Toca' : 'Pulsa';
-  const nota = apuntando === 'atacar' && misiles ? 'Pulsa en el mapa el objetivo del misil: el círculo rojo es su alcance · Esc para cancelar.' : apuntando === 'atacar' ? 'Pulsa en el mapa (clic izquierdo o derecho) el punto que quieres atacar · Esc para cancelar.'
+  const nota = apuntando === 'atacar' && misiles ? (TACTIL ? 'Toca en el mapa el objetivo del misil: el círculo rojo es su alcance.' : 'Pulsa en el mapa el objetivo del misil: el círculo rojo es su alcance · Esc para cancelar.')
+    : apuntando === 'atacar' ? (TACTIL ? 'Toca en el mapa el punto o el enemigo que quieres atacar.' : 'Pulsa en el mapa (clic izquierdo o derecho) el punto que quieres atacar · Esc para cancelar.')
     : apuntando === 'mover' ? (TACTIL ? 'Toca en el mapa el destino.' : 'Pulsa en el mapa (clic izquierdo o derecho) el destino · Esc para cancelar.')
     : sinAtaque.length ? `${sinAtaque.join(', ')} no combaten: no irán al ataque (sí pueden moverse).`   : TACTIL ? 'Mantén pulsado el mapa para moverlas allí (o toca «Mover» y el destino). Tropas y tanques van por carretera; barcos, por mar.' : 'Clic derecho en el mapa para moverlas allí. Tropas y tanques van por carretera; barcos, por mar. pv = puntos de vida; lo mecánico se repara un 20 % al día (los aviones, un 50 % en su base) y lo que llega al 0 % queda destruido.';
   ficha.innerHTML = `${CERRAR}<div class="fi-cab"><img src="${ICO[tipos[0]].ico}" alt=""><div><b>${esc(titulo)}</b><span>${TACTIL ? (L.length === 1 ? 'Mantén pulsado otro grupo para añadirlo' : 'Mantén pulsado un grupo para añadirlo o quitarlo') : L.length === 1 ? 'Grupo seleccionado' : 'Pulsa con ⇧ o ⌘ para añadir o quitar grupos'}</span></div></div>
@@ -3310,13 +3335,13 @@ function ritmo(k) { if (!TJ || Math.abs((TJ.k || K_T) - k) < K_T * 1e-4) return;
 function iniciarTiempo(d) {
   if (d) TJ = { ...d };
   else { const h = new Date(), t0 = Date.UTC(h.getFullYear(), h.getMonth(), h.getDate(), 8); TJ = { t: t0, inicio: t0, pausa: false }; }
-  TJ.k = KN();   // al cargar, ritmo normal (si había una batalla, se vuelve a ralentizar sola)
+  TJ.k = KN();
   tAncla = performance.now(); pintaReloj(true);
 }
+// El reloj solo lo para el jugador: ningún suceso del juego lo pausa, por grave que sea (Miguel). Excepción: la derrota, que acaba la partida
 function pausar(p = !TJ.pausa) {
-  if (!p) reanudado = performance.now();
   TJ.t = ahora(); tAncla = performance.now(); TJ.pausa = p;
-  pintaReloj(true); if (!$('cal').hidden) pintaCal(); snap();
+  pintaReloj(true); if (!$('cal').hidden) pintaCal(); snap(); pantallaEncendida();
 }
 const diaDe = t => Math.floor(t / 864e5);
 let relojTxt = '', relojDia = -1;
@@ -3333,9 +3358,6 @@ function pintaReloj(forzar) {
   $('pausa').setAttribute('aria-label', TJ.pausa ? 'Reanudar el tiempo' : 'Pausar el tiempo');
   $('pausa').title = TJ.pausa ? 'Reanudar' : 'Pausar';
   $('relojBox').classList.toggle('pausado', TJ.pausa);
-  const lento = (TJ.k || K_T) < K_T * .98;
-  $('relojBox').classList.toggle('lento', lento);
-  $('fechaBtn').title = lento ? `Cámara lenta por la batalla: ×${fmt(K_T / TJ.k)} más despacio` : TJ.k > K_T * 1.05 ? `Cámara rápida por la batalla: ×${fmt(TJ.k / K_T, 1)}` : 'Calendario';
   // Con el calendario abierto, se repinta al cambiar de día
   const dia = diaDe(t);
   if (dia !== relojDia) { relojDia = dia; if (!$('cal').hidden) pintaCal(); }
@@ -3357,7 +3379,6 @@ function pintaCal() {
     <div class="cal-sem">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(x => `<span>${x}</span>`).join('')}</div>
     <div class="cal-dias">${celdas}</div>
     <dl class="cal-dl">
-      <dt>Pausa automática</dt><dd><label class="cal-ap"><input type="checkbox" class="sw" id="autoPausa" ${S.autoPausa !== false ? 'checked' : ''}> ante sucesos graves</label></dd>
       <dt>Día de partida</dt><dd>${fmt(hoy - ini + 1)}</dd>
       <dt>Año ${Y}</dt><dd>${fmt(frac * 100)} %</dd>
     </dl>
@@ -3372,7 +3393,7 @@ $('cal').addEventListener('click', e => {
 });
 $('pausa').onclick = () => pausar();
 function pintaVel() { $('velBtn').textContent = '×' + (S.vel || 1); $('velBtn').title = `Velocidad del tiempo: ×${S.vel || 1} (pulsa para cambiarla)`; }
-$('velBtn').onclick = () => { const L = [1, 2, 5]; S.vel = L[(L.indexOf(S.vel || 1) + 1) % L.length]; if (!BAT.on) ritmo(KN()); pintaVel(); snap(); };
+$('velBtn').onclick = () => { const L = [1, 2, 5]; S.vel = L[(L.indexOf(S.vel || 1) + 1) % L.length]; ritmo(KN()); pintaVel(); snap(); };
 
 // ---------- Economía: presupuesto de defensa y tienda ----------
 // El presupuesto de defensa de cada país (SIPRI) crece un 1 % por cada año de juego desde el inicio de la partida y se
@@ -3483,14 +3504,16 @@ function pedidosHTML() {
 const progPedido = (p, t = ahora()) => { const t0 = p.t0 ?? p.llega - (TIENDA[p.k]?.entrega_h || 1) * 36e5; return Math.max(0, Math.min(100, (t - t0) / Math.max(1, p.llega - t0) * 100)); };
 const filaPedido = (p, t) => `<li><img src="${ICO[p.k].ico}" alt=""><div><span>${fmt(p.n)} ${esc(nomUds(p.k, p.n))} → ${esc(p.base)}</span><i class="pg"><s style="width:${progPedido(p, t)}%"></s></i></div><b>${durJ(Math.max(0, (p.llega - t) / 36e5))}</b></li>`;
 // Con la tienda cerrada, los pedidos en camino se ven en una tarjeta bajo la barra (pulsarla abre la tienda)
+let enCaminoX = -Infinity;   // fecha de juego en que se ocultó con la ✕
 function pintaEnCamino() {
   const el = $('enCamino'), L = (S.jugador && S.pedidos) || [];
-  if (!L.length || !$('tienda').hidden) { el.hidden = true; return; }
+  if (!L.length || !$('tienda').hidden || !L.some(p => p.t0 > enCaminoX)) { el.hidden = true; return; }   // con la ✕, oculto hasta el próximo pedido
   const t = ahora(), ord = [...L].sort((a, b) => a.llega - b.llega);
-  el.innerHTML = `<b>En camino <em>${L.length}</em></b><ul class="ti-ped">${ord.slice(0, 4).map(p => filaPedido(p, t)).join('')}</ul>${L.length > 4 ? `<span class="mas">y ${L.length - 4} más · abre la tienda</span>` : ''}`;
+  el.innerHTML = `<button class="sx" aria-label="Ocultar los pedidos en camino" title="Ocultar hasta el próximo pedido">${XS}</button><b>En camino <em>${L.length}</em></b><ul class="ti-ped">${ord.slice(0, 4).map(p => filaPedido(p, t)).join('')}</ul>${L.length > 4 ? `<span class="mas">y ${L.length - 4} más · abre la tienda</span>` : ''}`;
   el.hidden = false;
 }
-$('enCamino').addEventListener('click', () => abreTienda());
+$('enCamino').addEventListener('click', e => { if (e.target.closest('.sx')) { enCaminoX = ahora(); $('enCamino').hidden = true; return; } abreTienda(); });
+$('enCamino').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abreTienda(); } });
 // Cada segundo: fondos, pedidos y botones (sin redibujar las cantidades que estés escribiendo)
 function refrescaTienda() {
   const el = $('tienda'); if (el.hidden) return;
@@ -3744,14 +3767,14 @@ const TUTO = [
   ['Órdenes', 'Con unidades seleccionadas, <b>clic derecho</b> en el mapa las mueve; si es una de tus bases, se trasladan allí. En el panel de órdenes: <b>Atacar</b> (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base.', null],
   ['Tienda y economía', 'Tu presupuesto de defensa entra poco a poco en tus fondos y crece con tus centrales eléctricas y tus conquistas. En la tienda eliges qué comprar y <b>dónde se entrega</b>; lo que está en camino sale a la izquierda con su barra de progreso.', 'tiendaBtn'],
   ['Diplomacia', 'Habla con cualquier país: alianzas, paz o amenazas. Si atacas a alguien, <b>sus aliados reaccionan</b>: unos ofrecen mediar y otros te dan un ultimátum.', 'diploBtn'],
-  ['El tiempo', '<b>Espacio</b> pausa el juego; el botón ×1 cambia la velocidad (×2, ×5). Ante sucesos graves el juego <b>se pausa solo</b> (se desactiva en el calendario).', 'relojBox'],
+  ['El tiempo', '<b>Espacio</b> pausa el juego; el botón ×1 cambia la velocidad (×2, ×5). Nada más lo detiene: en las batallas y ante cualquier suceso <b>el tiempo sigue</b>.', 'relojBox'],
   ['Registro y ayuda', 'La <b>campana</b> guarda todo lo que pasa; pulsa un suceso para ir a él. El botón <b>?</b> abre la ayuda y repite este recorrido. ¡Suerte!', 'regBtn'],
 ];
 if (TACTIL) {   // en pantallas táctiles, los pasos que hablan de ratón y teclado cambian
   TUTO[1][1] = 'Los iconos con tu bandera son tuyos. <b>Toca</b> un grupo para seleccionarlo y <b>mantén pulsado</b> otro para añadirlo. En «Militar» tienes la lista de todos tus grupos.';
   TUTO[2][1] = 'Con unidades seleccionadas, <b>mantén pulsado el mapa</b> para moverlas allí; si es una de tus bases, se trasladan. En el panel de órdenes: <b>Atacar</b> (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base. <b>Tocar</b> cualquier cosa del mapa te dice qué es.';
-  TUTO[5][1] = 'El botón de pausa para el juego y ×1 cambia la velocidad (×2, ×5). Ante sucesos graves el juego <b>se pausa solo</b> y el móvil vibra (se desactiva en el calendario).';
-  TUTO[6][1] = 'La <b>campana</b> guarda todo lo que pasa; toca un suceso para ir a él. En el menú <b>Mapa</b> tienes la ayuda (desde la que se repite este recorrido), la música y el sonido. Añade el juego a la pantalla de inicio para jugar a pantalla completa. ¡Suerte!';
+  TUTO[5][1] = 'El botón de pausa para el juego y ×1 cambia la velocidad (×2, ×5). Nada más lo detiene: en las batallas y ante cualquier suceso el tiempo sigue, y el móvil vibra para avisarte.';
+  TUTO[6][1] = 'La <b>campana</b> guarda todo lo que pasa; toca un suceso para ir a él. Las ventanas se cierran con su ✕ o deslizándolas hacia abajo. En el menú <b>Mapa</b> tienes la ayuda (desde la que se repite este recorrido), la música y el sonido. Añade el juego a la pantalla de inicio para jugar a pantalla completa. ¡Suerte!';
 }
 let tutoPaso = 0;
 function tutorial(on = true, paso = 0) {
@@ -3767,7 +3790,9 @@ function pintaAyuda() {
     ${TACTIL ? `<h3>Gestos</h3><dl class="ay-t">
       <dt>Tocar</dt><dd>Selecciona un grupo, abre una instalación o un país (su nombre) y te dice qué hay en ese punto</dd><dt>Mantener pulsado un grupo</dt><dd>Lo añade o lo quita de la selección</dd>
       <dt>Mantener pulsado el mapa</dt><dd>Mueve lo seleccionado allí; sobre una base tuya, se traslada</dd><dt>Arrastrar</dt><dd>Gira el globo</dd><dt>Pellizcar</dt><dd>Acerca o aleja</dd>
-      <dt>Militar</dt><dd>Lista de tus grupos: tócalos para seleccionarlos y verlos</dd></dl>
+      <dt>Militar</dt><dd>Lista de tus grupos: tócalos para seleccionarlos y verlos</dd>
+      <dt>Cerrar una ventana</dt><dd>Su ✕, deslizarla hacia abajo desde arriba o «Atrás». En el móvil se ve una ventana cada vez: al cerrarla vuelve la que había debajo</dd>
+      <dt>Barra de batalla</dt><dd>Tócala para ver el detalle y las bajas; «Ver» centra el combate</dd></dl>
       <p class="note">Para jugar a pantalla completa, añade el juego a la pantalla de inicio (en iPhone: Compartir → Añadir a pantalla de inicio).</p>` : `<h3>Ratón y teclado</h3><dl class="ay-t">
       <dt>Clic</dt><dd>Selecciona unidades, instalaciones o un país (pulsando su nombre)</dd><dt>⇧ + clic</dt><dd>Añade o quita grupos de la selección</dd>
       <dt>⇧ + arrastrar</dt><dd>Selecciona con un recuadro</dd><dt>Clic derecho</dt><dd>Mueve lo seleccionado; sobre una base tuya, se traslada allí</dd>
@@ -3775,7 +3800,7 @@ function pintaAyuda() {
       <dt>Espacio</dt><dd>Pausa o reanuda</dd><dt>Esc</dt><dd>Cierra lo último abierto o cancela la orden</dd><dt>+ / − y flechas</dt><dd>Zoom y desplazamiento</dd></dl>`}
     <h3>Cómo se juega</h3><ul class="ay-l">
       <li><b>Objetivos</b>: victoria militar (conquista países) o diplomática (reúne aliados); los tienes en la ficha de tu país.</li>
-      <li><b>Combate</b>: cada unidad tiene vida, ataque, alcance y munición; las batallas duran cerca de un minuto.</li>
+      <li><b>Combate</b>: cada unidad tiene vida, ataque, alcance y munición; las batallas van en tiempo real, como el resto del juego (con ×2 o ×5 van más deprisa).</li>
       <li><b>Soberanía</b>: un país se rinde al perder el 85 % de sus fuerzas e instalaciones; entonces puedes conquistarlo.</li>
       <li><b>Niebla de guerra</b>: solo ves lo que alcanzan tus unidades y tus satélites; nunca las cifras militares ajenas.</li>
       <li><b>Enemigos</b>: los países en guerra contigo contraatacan por su cuenta, y los nucleares pueden responder con sus armas.</li></ul>
@@ -3811,7 +3836,7 @@ function quitaPos(el) {
 }
 // Coloca el panel en la posición que eligió el usuario (o la suya por defecto)
 function colocar(el) {
-  const p = POS[clavePos(el)];
+  const p = !MOVIL.matches && POS[clavePos(el)];   // en móvil, cada panel en su sitio (la posición guardada es la del escritorio)
   if (!p) return quitaPos(el);
   el.dataset.movido = '1';
   if (!el.hidden && el.offsetWidth) ponPos(el, p.x, p.y);
@@ -3824,7 +3849,7 @@ function anulaClic() {
 for (const id of MOVIBLES) {
   const el = $(id); el.classList.add('mov');
   el.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || e.target.closest(NO_ARRASTRA)) return;
+    if (MOVIL.matches || e.button !== 0 || e.target.closest(NO_ARRASTRA)) return;   // en móvil van en su sitio: deslizar hacia abajo las cierra
     const r = el.getBoundingClientRect();
     if (e.pointerType === 'touch' && e.clientY - r.top > 30) return;            // en táctil, el resto del panel se desplaza
     if (e.offsetX > el.clientWidth && e.target === el) return;                  // barra de desplazamiento
@@ -3861,6 +3886,7 @@ const roPaneles = new ResizeObserver(ents => { for (const { target } of ents) if
 for (const id of MOVIBLES) roPaneles.observe($(id));
 addEventListener('resize', () => { for (const id of MOVIBLES) if ($(id).dataset.movido) colocar($(id)); });
 for (const id of MOVIBLES) if (id !== 'partida') colocar($(id));
+MOVIL.addEventListener('change', () => { for (const id of MOVIBLES) if (id !== 'partida') colocar($(id)); });
 
 // ---------- Móvil: barra de iconos inferior ----------
 // Los botones son los mismos que en el escritorio: se cambian de sitio al entrar o salir del tamaño móvil (misma condición que en el CSS)
@@ -3891,6 +3917,130 @@ const obsPaneles = new MutationObserver(ms => {
 });
 for (const p in PANELES) obsPaneles.observe($(p), { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true });
 MOVIL.addEventListener('change', acomoda);
+
+// ---------- Móvil: una sola ventana a la vez ----------
+// En móvil solo se ve la última ventana abierta; las de debajo quedan tapadas (clase «tapada») y vuelven al cerrar la de
+// arriba. Si abres tú una ventana, los avisos que hubiera (reacciones, rendición) se cierran: lo que dicen sigue en
+// Diplomacia, en el registro y en la ficha del país. Un aviso nuevo cierra el anterior. Mientras apuntas un objetivo, la
+// ficha de órdenes no se tapa. Toda ventana se cierra con su ✕, deslizándola hacia abajo desde arriba o con «Atrás».
+const AVISOS_V = new Set(['reaccion', 'rendicion']);
+const HOJAS = ['info', 'ficha', 'instFicha', 'reaccion', 'rendicion', ...Object.keys(PANELES)];
+const hojaT = new Map(); let toqueT = -1e9;
+addEventListener('pointerdown', () => { toqueT = performance.now(); }, true);
+addEventListener('keydown', () => { toqueT = performance.now(); }, true);
+const abierta = id => !$(id).hidden;
+function cierraHoja(id) {
+  if (Object.values(MENUS).includes(id)) return menu(null);
+  if (id === 'ficha' && apuntando) { apuntar(false); pintaOrdenes(); return; }   // primero se cancela el objetivo (como Esc)
+  $(id).querySelector('.cerrar')?.click();   // cada ventana se cierra con su propio botón (la derrota no tiene: no se cierra)
+}
+function hojaArriba() {
+  const vis = HOJAS.filter(abierta); if (!vis.length) return null;
+  if (apuntando && abierta('ficha')) return 'ficha';
+  return vis.reduce((a, b) => (hojaT.get(b) || 0) > (hojaT.get(a) || 0) ? b : a);
+}
+function ordenaHojas() {
+  const top = MOVIL.matches ? hojaArriba() : null;
+  for (const id of HOJAS) $(id).classList.toggle('tapada', !!top && id !== top && abierta(id));
+  document.body.classList.toggle('con-hoja', !!top);
+  marcaAtras(!!top || !$('confirma').hidden || !$('tuto').hidden);
+}
+const obsHojas = new MutationObserver(ms => {
+  const t = performance.now(), nuevas = [];
+  for (const m of ms) {
+    const id = m.target.id; if (!HOJAS.includes(id) || m.target.hidden || nuevas.includes(id)) continue;
+    // nueva: acaba de aparecer, o se ha repintado por algo que has tocado (los avisos, siempre que se repintan)
+    if (m.type === 'attributes' ? m.attributeName === 'hidden' && m.oldValue !== null : AVISOS_V.has(id) || t - toqueT < 1000) nuevas.push(id);
+  }
+  nuevas.sort((a, b) => AVISOS_V.has(a) - AVISOS_V.has(b));   // si a la vez sale un aviso y se repinta una ventana, el aviso queda arriba
+  nuevas.forEach((id, i) => {
+    hojaT.set(id, t + i * .001);
+    if (MOVIL.matches) for (const v of AVISOS_V) if (v !== id && abierta(v) && !nuevas.includes(v)) cierraHoja(v);
+  });
+  ordenaHojas();
+});
+for (const id of HOJAS) obsHojas.observe($(id), { attributes: true, attributeFilter: ['hidden', 'class'], attributeOldValue: true, childList: true });
+const obsCapas = new MutationObserver(() => ordenaHojas());
+for (const id of ['confirma', 'tuto']) obsCapas.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+MOVIL.addEventListener('change', ordenaHojas);
+// «Atrás» del sistema (Android o el gesto de volver): cierra la ventana de arriba en lugar de salir del juego. Se apunta
+// una entrada en el historial mientras haya alguna abierta (no dentro de un marco, como el artefacto de Claude)
+const EN_MARCO = (() => { try { return window.top !== window; } catch { return true; } })();
+let atras = false, atrasIgnora = false;
+function marcaAtras(hay) {
+  if (EN_MARCO || !MOVIL.matches) return;
+  if (hay && !atras) { history.pushState({ gw: 'ventana' }, ''); atras = true; }
+  else if (!hay && atras && !atrasIgnora) { atrasIgnora = true; history.back(); }   // cerrada con su ✕: se quita la entrada
+}
+addEventListener('popstate', () => {
+  if (atrasIgnora) { atrasIgnora = false; atras = false; ordenaHojas(); return; }
+  if (!atras) return;
+  atras = false;
+  if (confirmaFin) confirmaFin(false); else if (!$('tuto').hidden) tutorial(false); else { const top = hojaArriba(); if (top) cierraHoja(top); }
+  ordenaHojas();   // si queda otra abierta, vuelve a apuntar la entrada
+});
+// Deslizar hacia abajo desde la parte de arriba de una ventana la cierra (como las hojas de iOS y Android)
+const DESLIZA = HOJAS.filter(id => id !== 'cal').map(id => '#' + id).join();
+let desliz = null;
+document.addEventListener('touchstart', e => {
+  if (!MOVIL.matches || e.touches.length !== 1) return;
+  const el = e.target.closest?.(DESLIZA), t = e.touches[0];
+  if (!el || e.target.closest('button,a,input,select,textarea') || t.clientY - el.getBoundingClientRect().top > 46) return;
+  desliz = { el, y0: t.clientY, dy: 0 };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  const d = desliz; if (!d) return;
+  d.dy = Math.max(0, e.touches[0].clientY - d.y0);
+  if (d.dy > 6) { if (e.cancelable) e.preventDefault(); Object.assign(d.el.style, { transition: 'none', translate: `0 ${d.dy}px`, opacity: Math.max(.3, 1 - d.dy / 320) }); }
+}, { passive: false });
+function sueltaDesliz() {
+  const d = desliz; if (!d) return; desliz = null;
+  const el = d.el; el.style.transition = 'translate .2s ease, opacity .2s ease';
+  if (d.dy > 70) cierraHoja(el.id);
+  el.style.translate = el.style.opacity = '';
+  setTimeout(() => { el.style.transition = ''; }, 250);
+}
+document.addEventListener('touchend', sueltaDesliz); document.addEventListener('touchcancel', sueltaDesliz);
+// Centra el mapa en un punto. En móvil lo deja en el centro de la zona libre: bajo lo de arriba (barra, batalla, cartel),
+// sobre la ventana abierta abajo (o la barra de iconos) y, en horizontal, a la izquierda de la columna de ventanas
+function verEn(lon, lat, zoom) {
+  if (MOVIL.matches) {
+    const vis = e => e && !e.hidden && e.offsetHeight > 0 && !e.classList.contains('tapada');
+    let x1 = innerWidth, y1 = innerHeight;
+    const y0 = Math.max(document.querySelector('.bar').getBoundingClientRect().bottom, ...['batalla', 'senal'].map($).filter(vis).map(e => e.getBoundingClientRect().bottom));
+    for (const e of [...HOJAS, 'navM'].map($).filter(vis)) { const r = e.getBoundingClientRect(); if (r.left > innerWidth * .35) x1 = Math.min(x1, r.left); else y1 = Math.min(y1, r.top); }
+    const a = (fitDist() - R) / zoom, gpp = 2 * a * Math.tan(deg(FOV / 2)) / innerHeight / R * 180 / Math.PI;   // grados por píxel a ese zoom
+    if (y1 - y0 > 80) lat = Math.max(-85, Math.min(85, lat + ((y0 + y1) / 2 - innerHeight / 2) * gpp));
+    if (x1 > 160) lon -= (x1 / 2 - innerWidth / 2) * gpp / Math.max(.2, Math.cos(deg(lat)));
+  }
+  animateTo({ lon, lat, zoom });
+}
+// En el móvil o la tableta, al salir de la app (otra app, pantalla bloqueada) el tiempo se congela y sigue al volver: si no,
+// al volver se resolvía de golpe, en una sola actualización, todo lo ocurrido mientras tanto. No es una pausa del jugador
+let congelado = false;
+document.addEventListener('visibilitychange', () => {
+  if (!(TACTIL || MOVIL.matches) || !TJ || !S.jugador) return;
+  if (document.hidden) { if (!TJ.pausa) { congelado = true; TJ.t = ahora(); TJ.pausa = true; } }
+  else if (congelado) { congelado = false; tAncla = performance.now(); TJ.pausa = false; pintaReloj(true); }
+  pantallaEncendida();
+});
+// Pantalla encendida mientras corre el tiempo (en táctiles): un juego en tiempo real no debe apagarse a mitad de una batalla
+async function pantallaEncendida() {
+  const f = pantallaEncendida, quiere = (TACTIL || MOVIL.matches) && !!S.jugador && !!TJ && !TJ.pausa && !document.hidden;
+  if (f.pide || !navigator.wakeLock) return;
+  try {
+    f.pide = true;
+    if (quiere && !f.b) { f.b = await navigator.wakeLock.request('screen'); f.b.addEventListener('release', () => { f.b = null; }); }
+    else if (!quiere && f.b) { const b = f.b; f.b = null; await b.release(); }
+  } catch {} finally { f.pide = false; }
+}
+addEventListener('pointerdown', () => pantallaEncendida(), true);
+// La barra de batalla, el cartel de sonido y los avisos se apilan bajo la barra de arriba sin taparse (variables CSS)
+const roArriba = new ResizeObserver(() => {
+  const st = document.documentElement.style, h = id => $(id).dataset.movido ? 0 : $(id).offsetHeight;
+  st.setProperty('--batH', (h('batalla') ? h('batalla') + 6 : 0) + 'px'); st.setProperty('--senH', (h('senal') ? h('senal') + 6 : 0) + 'px');
+});
+roArriba.observe($('batalla')); roArriba.observe($('senal'));
 
 // ---------- Errores y memoria gráfica ----------
 // Un error interno se apunta una vez en el registro (para poder diagnosticarlo) sin interrumpir la partida. Si el móvil se

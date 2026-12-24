@@ -94,8 +94,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 /* Unidades en el mapa: icono sin disco, con contorno (--c) que lo separa del terreno y marca su estado; bandera de su país
    abajo a la derecha y globo rojo con el número cuando van agrupadas */
 #unidades{position:fixed;inset:0;pointer-events:none;overflow:hidden}
-.ud{--c:rgba(255,255,255,.8);--b:1.2;position:absolute;width:42px;height:42px;transform:translate(-50%,-50%);display:grid;place-items:center}
-.ud img{width:35px;height:35px;object-fit:contain;filter:brightness(var(--b)) contrast(1.12) drop-shadow(0 0 .7px var(--c)) drop-shadow(0 0 .7px var(--c)) drop-shadow(0 1px 3px rgba(0,0,0,.8))}
+.ud{--c:rgba(255,255,255,.8);--b:1.2;position:absolute;width:calc(42px * var(--ki,1));height:calc(42px * var(--ki,1));transform:translate(-50%,-50%);display:grid;place-items:center}
+.ud img{width:calc(35px * var(--ki,1));height:calc(35px * var(--ki,1));object-fit:contain;filter:brightness(var(--b)) contrast(1.12) drop-shadow(0 0 .7px var(--c)) drop-shadow(0 0 .7px var(--c)) drop-shadow(0 1px 3px rgba(0,0,0,.8))}
 /* Aviones, barcos y satélites ya son grises claros de origen: no se aclaran */
 .ud img:is([src*="avion"],[src*="portaaviones"],[src*="crucero"],[src*="destructor"],[src*="fragata"],[src*="corbeta"],[src*="buque"],[src*="anfibio"],[src*="satelite"]){--b:.88}
 .ud .fl{position:absolute;right:-3px;bottom:-1px;font:700 14px/1 var(--font);color:#fff;filter:drop-shadow(0 0 1px rgba(0,0,0,.9))}
@@ -172,18 +172,35 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #diploBtn{position:relative}#diploBtn[data-n]::after{content:attr(data-n);position:absolute;top:-3px;right:-2px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#ff453a;color:#fff;font:700 10.5px/17px var(--font);text-align:center}
 .dl-c em{font:700 10.5px/16px var(--font);min-width:16px;padding:0 4px;box-sizing:border-box;text-align:center;border-radius:999px;background:#ff453a;color:#fff;margin-left:4px}
 .ud.enemigo b{background:#3a3a3c}
-.ud.pila img{filter:brightness(var(--b)) contrast(1.12) drop-shadow(5px -5px 0 rgba(255,255,255,.45)) drop-shadow(5px -5px 0 rgba(255,255,255,.25)) drop-shadow(0 0 .7px var(--c)) drop-shadow(0 1px 3px rgba(0,0,0,.8))}.ud.pila{cursor:zoom-in}.ud.pila.mar::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(circle,rgba(64,170,255,.45),rgba(64,170,255,0) 70%);z-index:-1}
+.ud.pila{cursor:zoom-in}.ud.pila.mar::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(circle,rgba(64,170,255,.45),rgba(64,170,255,0) 70%);z-index:-1}
 #yoBox{display:none!important}   /* la insignia «Comandante · país» no aporta: Miguel la quitó */
 html,body{overscroll-behavior:none}body{touch-action:manipulation}   /* sin rebote ni zoom por doble toque fuera del globo */
 .pc{width:100%;min-height:32px;margin-top:6px;border:0;border-radius:10px;background:rgba(255,255,255,.08);color:var(--ink);font:500 12.5px var(--font);cursor:pointer}
 .fi-cancela{display:none}.solo-movil{display:none}
-#senal{position:fixed;z-index:6;left:50%;top:calc(var(--barH,76px) + 4px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100vw - 28px);padding:10px 16px;border-radius:999px;border:0;
+#senal{position:fixed;z-index:6;left:50%;top:calc(var(--barH,76px) + var(--batH,0px) + 4px);-webkit-user-select:none;user-select:none;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100vw - 28px);padding:10px 16px;border-radius:999px;border:0;
   background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05)),rgba(14,16,22,.88);box-shadow:0 0 0 2px var(--c),0 0 24px color-mix(in srgb,var(--c) 60%,transparent),0 10px 30px rgba(0,0,0,.5);color:var(--ink);font:inherit;cursor:pointer}
 #senal[hidden]{display:none}#senal span{font-size:22px;line-height:1}#senal b{font:700 15px var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#senal i{font-style:normal;font:600 13px var(--font);color:var(--c);white-space:nowrap}
-#senal.on{animation:senal 4.5s ease forwards}@keyframes senal{0%{opacity:0;transform:translate(-50%,-14px) scale(.9)}6%{opacity:1;transform:translate(-50%,0) scale(1.04)}10%{transform:translate(-50%,0) scale(1)}85%{opacity:1}100%{opacity:0}}
+#senal.on{animation:senal 4.5s ease forwards}@keyframes senalI{0%{opacity:0;transform:translateY(-14px) scale(.9)}6%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0}}@keyframes senal{0%{opacity:0;transform:translate(-50%,-14px) scale(.9)}6%{opacity:1;transform:translate(-50%,0) scale(1.04)}10%{transform:translate(-50%,0) scale(1)}85%{opacity:1}100%{opacity:0}}
 #destello{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;box-shadow:inset 0 0 0 4px var(--c),inset 0 0 90px color-mix(in srgb,var(--c) 55%,transparent)}
 #destello.on{animation:destello 1.4s ease-out}@keyframes destello{0%{opacity:0}12%{opacity:1}35%{opacity:.35}50%{opacity:.85}100%{opacity:0}}
-#avisos{top:calc(var(--barH,76px) + 58px)}
+/* Botón ✕ pequeño de los carteles (señal de sonido, pedidos en camino) */
+.sx{flex:none;width:26px;height:26px;min-height:0;padding:0;margin:-4px -8px -4px 2px;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.1);color:var(--mute)}
+#enCamino{position:fixed}#enCamino .sx{float:right;margin:-3px -4px 0 6px}
+.tapada{display:none!important}   /* móvil: ventana abierta debajo de otra (vuelve al cerrar la de arriba) */
+/* Barra de batalla: título, tiempo, Ver, plegar (móvil) y ocultar; en móvil, compacta con dos barras enfrentadas */
+.bt-cab{gap:8px}.bt-cab b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-cab .bt-ic{width:28px;height:28px;min-height:0;padding:0;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.1);flex:none}
+.bt-t{display:none;font:600 12px var(--font);color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+#batPl{display:none}#batPl[aria-expanded=true] svg{transform:rotate(180deg)}
+.bt-mini{display:none;align-items:center;gap:6px;font:700 12px var(--font);font-variant-numeric:tabular-nums}
+.bt-mini i{flex:1;display:flex;height:7px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}.bt-mini i.e{justify-content:flex-end}
+.bt-mini s{display:block;height:100%;text-decoration:none;transition:width .25s linear}
+.bt-mini .n s{background:linear-gradient(90deg,#0a84ff,#64d2ff)}.bt-mini .e s{background:linear-gradient(90deg,#ff9f0a,#ff453a)}
+.bt-mini b{min-width:34px}.bt-mini b:first-child{color:#64d2ff}.bt-mini b:last-child{color:#ffb340;text-align:right}
+#batalla.compacta{padding:7px 8px 9px 12px;border-radius:18px;cursor:pointer}
+#batalla.compacta .bt-cab{margin-bottom:6px}#batalla.compacta .bt-cab b{font-size:14px}
+#batalla.compacta :is(.bt-f,.bt-prog,.bt-log){display:none!important}
+#batalla.compacta .bt-mini{display:flex}#batalla.compacta .bt-t{display:inline}
 .vel{min-width:34px;font:700 12.5px var(--font);font-variant-numeric:tabular-nums}
 .foco{display:flex;gap:4px;margin:6px 0 2px}.foco button{flex:1;min-height:28px;padding:0 6px;border-radius:9px;border:0;background:rgba(255,255,255,.08);color:var(--mute);font:500 12px var(--font);cursor:pointer}.foco button[aria-pressed=true]{background:rgba(10,132,255,.85);color:#fff}
 #velo2{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.45)}#velo2[hidden]{display:none}
@@ -202,7 +219,6 @@ html,body{overscroll-behavior:none}body{touch-action:manipulation}   /* sin rebo
 .rg-l span{font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}.rg-l p{margin:0;font-size:12.5px;line-height:1.35}.rg-l i{font-style:normal;color:var(--mute)}
 .ay-t{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px;margin:0 0 6px}.ay-t dt{font-weight:600;white-space:nowrap}.ay-t dd{margin:0;color:var(--mute)}.ay-l{margin:0 0 12px;padding-left:18px;font-size:13px;color:var(--mute);line-height:1.5}.ay-l b{color:var(--ink)}
 .obj{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin:0;padding:10px 12px;background:rgba(255,255,255,.06);border-radius:16px}.obj dt{font-size:12.5px;color:var(--mute)}.obj dd{margin:0;text-align:right;font:600 12.5px var(--font)}.obj dd.b{grid-column:1/-1;margin-bottom:6px}.obj .meter{height:6px}
-.cal-ap{display:flex;align-items:center;gap:6px;justify-content:flex-end;font-size:12px}
 #reaccion{top:auto!important;bottom:76px}#reaccion.plegado ul{display:none}#reaccion.plegado{width:auto;max-width:340px}#reaccion .rd-cab{cursor:pointer}
 #batalla .bt-log{max-height:62px;overflow:hidden;transition:max-height .2s}#batalla:hover .bt-log{max-height:260px;overflow:auto}
 #recuadro{position:fixed;z-index:3;border:1.5px solid #ffd60a;background:rgba(255,214,10,.12);pointer-events:none;border-radius:4px}#recuadro[hidden]{display:none}
@@ -214,7 +230,7 @@ html,body{overscroll-behavior:none}body{touch-action:manipulation}   /* sin rebo
 .dn img{width:30px;height:30px;display:block}
 .dn i{display:block;height:4px;margin-top:1px;border-radius:999px;background:rgba(0,0,0,.55);overflow:hidden}
 .dn s{display:block;height:100%;background:#ff453a;text-decoration:none}
-/* Batalla: barra superior, cámara lenta y efectos */
+/* Batalla: barra superior y efectos */
 #batalla{position:fixed;z-index:4;top:var(--barH,76px);left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 28px));padding:12px 14px;border-radius:20px;
   background:linear-gradient(180deg,rgba(255,80,60,.18),rgba(255,255,255,.03)),rgba(24,14,14,.78);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 0 0 1px rgba(255,69,58,.35),0 10px 30px rgba(0,0,0,.4);animation:aparece .3s ease-out}
 #batalla[hidden]{display:none}
@@ -240,7 +256,6 @@ html,body{overscroll-behavior:none}body{touch-action:manipulation}   /* sin rebo
 .bt-log .fl{font-size:16px;line-height:1;flex:none}
 .bt-log .tx{flex:1}
 .bt-log .h{flex:none;color:var(--mute);font-size:11px;font-variant-numeric:tabular-nums}
-#relojBox.lento #fechaTxt{color:#ff6b5f}
 #estelas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}#estelas polyline{fill:none;stroke:#ffb340;stroke-width:2.4;stroke-linecap:round;stroke-dasharray:1 5;opacity:.9;filter:drop-shadow(0 0 3px rgba(255,160,40,.8))}#estelas polyline.nuc{stroke:#ffd60a;stroke-width:3}
 .fz-g li{cursor:pointer}.fz-g li.sel{background:rgba(255,214,10,.18)}.fz-g span{flex:1;min-width:0;display:flex;flex-direction:column}.fz-g b{font:600 13px var(--font);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fz-g i{font-style:normal;font-size:11.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #efectos{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2}
@@ -257,7 +272,7 @@ html,body{overscroll-behavior:none}body{touch-action:manipulation}   /* sin rebo
 .ud .hpb.med s{background:linear-gradient(90deg,#ff9f0a,#ffd60a)}.ud .hpb.mal s{background:linear-gradient(90deg,#ff453a,#ff7a5c)}
 
 /* Avisos de la partida */
-#avisos{position:fixed;top:calc(var(--barH,76px) + 4px);left:50%;transform:translateX(-50%);z-index:4;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+#avisos{position:fixed;top:calc(var(--barH,76px) + var(--batH,0px) + var(--senH,0px) + 4px);left:50%;transform:translateX(-50%);z-index:4;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
 .aviso{padding:8px 14px;border-radius:14px;font:510 13px var(--font);color:var(--ink);background:rgba(28,30,38,.82);box-shadow:0 4px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.15);
   -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);animation:aparece .25s ease-out;transition:opacity .6s}
 .aviso.malo{box-shadow:inset 3px 0 0 #ff453a,0 4px 16px rgba(0,0,0,.35)}
@@ -462,10 +477,28 @@ body.arrastrando .mov{transition:none;animation:none}
   #ficha.apunta #ordNota{font-size:14px;color:var(--ink);margin-top:6px}
   #tip{max-width:260px;font-size:13px}
   .cerrar{width:38px!important;height:38px!important}#confirma .acc button,#tuto .acc button,.acc button,.vb button{min-height:42px}#ficha .acc5 button{min-height:42px}
-  #senal{top:calc(var(--barH,70px) + 2px)}#senal b{font-size:14px}
+  #senal{top:calc(var(--barH,70px) + var(--batH,0px) + 2px)}#senal b{font-size:14px}
   .ti-l button,.ti-l input,.bm button,#reaccion .acc button,.dl-sug button{min-height:40px}
   #enCamino{top:auto;bottom:calc(var(--navH) + 52px);width:auto;max-width:calc(100vw - 20px);left:10px;padding:7px 10px}#enCamino .ti-ped li:nth-child(n+2),#enCamino .mas{display:none}body:has(#info:not([hidden])) #enCamino,body:has(#ficha:not([hidden])) #enCamino{display:none}#enCamino>b{margin-bottom:3px}
   #reaccion{left:10px;right:10px;width:auto;bottom:calc(var(--navH) + 8px);max-height:46vh}
+  /* Ventanas abajo, en el mismo sitio (solo se ve una: la última); el asa de arriba indica que se cierran deslizando */
+  #rendicion{top:auto;bottom:calc(var(--navH) + 4px);left:10px;right:10px;width:auto;max-width:480px;margin:0 auto;transform:none}
+  #instFicha{left:10px!important;right:10px;top:auto!important;bottom:calc(var(--navH) + 4px);width:auto;max-width:480px;margin:0 auto}
+  :is(#info,#ficha,#instFicha,#reaccion,#rendicion,.panel-d,#capas,#fuerzas).mov::before{opacity:.5}
+  body.con-hoja :is(#enCamino,#leg){display:none!important}
+  /* Batalla: barra compacta bajo la barra de arriba, a todo el ancho */
+  #batalla{top:calc(var(--barH,70px) + 2px);left:10px;right:10px;width:auto;max-width:480px;margin:0 auto;transform:none}
+  #batPl{display:grid}
+  #batalla:not(.compacta) .bt-log{max-height:24vh;overflow:auto}
+  #avisos{left:10px;right:10px;transform:none}.aviso{pointer-events:auto;max-width:100%;font-size:12.5px;padding:7px 12px}
+  #senal{max-width:calc(100vw - 20px);padding:8px 10px 8px 14px}
+  /* Móvil en horizontal: ventanas en una columna a la derecha; batalla, cartel y avisos a la izquierda; el mapa, en medio */
+  @media(orientation:landscape) and (max-height:500px){
+    :is(#info,#ficha,#instFicha,#reaccion,#rendicion,.panel-d,#capas,#fuerzas){left:auto!important;right:max(10px,env(safe-area-inset-right))!important;width:min(420px,50vw)!important;margin:0!important;transform:none!important}
+    #batalla{left:max(10px,env(safe-area-inset-left));right:auto;width:min(380px,calc(50vw - 30px));margin:0}
+    #senal{left:max(10px,env(safe-area-inset-left));transform:none;max-width:calc(50vw - 30px)}#senal.on{animation-name:senalI}
+    #avisos{left:max(10px,env(safe-area-inset-left));right:auto;max-width:calc(50vw - 30px);align-items:flex-start}
+  }
   #tuto{bottom:calc(var(--navH) + 12px)}
   #fechaBtn{min-height:44px;padding:0 10px 0 4px;gap:0;min-width:0}#fechaBtn svg{display:none}   /* sin icono de calendario: no cabía */
   #fechaTxt{min-width:0;white-space:nowrap;overflow:hidden;font-size:15px}
@@ -514,21 +547,22 @@ body.arrastrando .mov{transition:none;animation:none}
 <svg id="estelas" aria-hidden="true"></svg>
 <div id="efectos" aria-hidden="true"></div>
 <div id="batalla" class="box" role="status" hidden>
-  <div class="bt-cab"><b id="batTit">Batalla</b><button id="batIr" class="sec">Ver</button></div>
+  <div class="bt-cab"><b id="batTit">Batalla</b><span id="batT" class="bt-t"></span><button id="batIr" class="sec" title="Centrar el mapa en la batalla">Ver</button><button id="batPl" class="bt-ic" aria-label="Ver el detalle de la batalla" aria-expanded="false"><svg width="12" height="8" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="batX" class="bt-ic" aria-label="Ocultar la barra de batalla" title="Ocultar (vuelve en la próxima batalla)"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
+  <div class="bt-mini" aria-hidden="true"><b id="batMNosP"></b><i class="n"><s id="batMNos"></s></i><i class="e"><s id="batMEllos"></s></i><b id="batMEllosP"></b></div>
   <div class="bt-f"><span>Tus fuerzas</span><i><s id="batNos" class="nos"></s></i><b id="batNosP"></b></div>
   <div class="bt-f"><span>Enemigo</span><i><s id="batEllos" class="ellos"></s></i><b id="batEllosP"></b></div>
   <div class="bt-f" id="batSobF" hidden title="Se rinde al bajar del 15 %"><span id="batSobN">Soberanía</span><i class="umbral"><s id="batSob" class="sob"></s></i><b id="batSobP"></b></div>
   <div class="bt-prog"><i><s id="batProg"></s></i><span id="batRit"></span></div>
   <ol id="batLog" class="bt-log" aria-label="Bajas" aria-live="polite"></ol>
 </div>
-<button id="enCamino" class="box" title="Pedidos de la tienda: pulsa para abrirla" hidden></button>
+<div id="enCamino" class="box" role="button" tabindex="0" title="Pedidos de la tienda: pulsa para abrirla" hidden></div>
 <div id="instFicha" class="box" role="dialog" aria-label="Instalación" hidden></div>
 <div id="rendicion" class="box" role="alertdialog" aria-label="Rendición" hidden></div>
 <div id="reaccion" class="box" role="dialog" aria-label="Reacciones diplomáticas" hidden></div>
 <div id="registro" class="box panel-d" role="dialog" aria-label="Registro de sucesos" hidden></div>
 <div id="ayuda" class="box panel-d" role="dialog" aria-label="Ayuda" hidden></div>
 <div id="velo2" hidden></div>
-<button id="senal" class="box" hidden></button>
+<div id="senal" class="box" role="button" tabindex="0" hidden></div>
 <div id="destello" aria-hidden="true"></div>
 <div id="confirma" class="box" role="alertdialog" aria-label="Confirmar" hidden></div>
 <div id="tuto" class="box" role="dialog" aria-label="Recorrido" hidden></div>
@@ -623,6 +657,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=92"></script>
+<script type="module" src="app.js?v=94"></script>
 </body>
 </html>
