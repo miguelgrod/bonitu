@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=94';
+const V = 'v=95';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -900,6 +900,9 @@ const up = e => {
   if (e.type === 'pointerup' && ptrs.size === 0) { if (largoHecho) { largoHecho = false; return; } moved < 6 ? click(e) : soltar(); }
 };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+// En táctil, tras levantar el dedo el navegador manda además un «clic» de ratón en ese punto: si el toque acaba de abrir un
+// panel ahí, pulsaría un botón sin querer. El mapa solo usa los eventos de puntero, así que se anula (y se cierra el teclado)
+canvas.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); if (document.activeElement?.matches('input,textarea,select')) document.activeElement.blur(); }, { passive: false });
 // Clic izquierdo selecciona unidades; clic derecho manda lo seleccionado a ese punto (si estabas en «Atacar», lo ataca).
 // En Mac, ctrl+clic también abre el menú contextual pero llega como botón 0: ahí sigue siendo añadir a la selección.
 canvas.addEventListener('contextmenu', e => {
@@ -970,11 +973,11 @@ function describe(cx, cy) {
   if (le) return `${SOB.get(le.p.jug).nombre} · pulsa para ver sus datos`;
   if (apuntando || (SEL.size && !unidadEn(cx, cy))) { const uv = pickUV(cx, cy); return uv ? (apuntando === 'construir' ? 'Construir base en ' : apuntando === 'atacar' && sel().some(g => ES_MISIL(g.k)) ? `Lanzar sobre ${fmt(angKm(V3(sel()[0].pos), toXYZ(...uv).normalize()))} km: ` : apuntando === 'atacar' ? 'Atacar: ' : apuntando ? 'Mover a: ' : 'Clic derecho: mover a ') + nombreLugar(toXYZ(...uv).normalize()) : ''; }
   const bm = baseEn(cx, cy); if (bm) return `${S.bases.find(b => b.id === bm).nombre} · pulsa para ver sus unidades`;
-  const pl = pilaEn(cx, cy); if (pl && !pl.det.length) return `Tropas enemigas agrupadas · ${TACTIL ? 'toca' : 'pulsa'} para acercarte`;
-  if (pl) return `${fmt(pl.det.reduce((s, d) => s + d.n, 0))} unidades en ${new Set(pl.det.map(d => d.k)).size} tipos · ${TACTIL ? 'toca' : 'pulsa'} para acercarte y verlas por separado`;
+  const ue = unidadEn(cx, cy);
+  if (ue?._pila) return `${[...cuenta(ue._pila.det)].map(([k, c]) => `${fmt(c)} ${nomU(k, c).toLowerCase()}`).join(', ')} · ${TACTIL ? 'toca para seleccionarlos' : 'pulsa para seleccionarlos (⇧ para añadir)'}`;
+  if (!ue && pilaEn(cx, cy)) return `Tropas enemigas agrupadas${S.zoom < ZMAX * .95 ? ` · ${TACTIL ? 'toca' : 'pulsa'} para acercarte` : ''}`;
   const en = enemigoEn(cx, cy);
   if (en) return `${ICO[en.k].nom} de ${SOB.get(en.pais)?.nombre || 'otro país'} · cifra desconocida (hará falta espiar)${SEL.size ? (TACTIL ? ' · tócalo para atacarlo' : ' · pulsa para atacarlo') : ''}`;
-  const ue = unidadEn(cx, cy);
   if (ue) { const u = ue._info; return (u.uno ? `${SING[u.k]} · ${u.uno} de ${u.total}` : `${ICO[u.k].nom} · grupo de ${fmt(u.total)}`) + ' · pulsa para dar órdenes (⇧ para añadir)'; }
   const inf = infraAt(cx, cy);
   if (inf) {
@@ -1006,10 +1009,11 @@ function etiquetaEn(cx, cy) {
 let hoverT = 0, labHov = null;
 function hover(e) {
   const now = performance.now(); if (now - hoverT < 50) return; hoverT = now;
-  const lab = unidadEn(e.clientX, e.clientY) ? null : etiquetaEn(e.clientX, e.clientY);
+  const x = e.clientX, y = e.clientY, u = unidadEn(x, y), lab = u ? null : etiquetaEn(x, y);
   if (lab !== labHov) { labHov?.el.classList.remove('hov'); lab?.el.classList.add('hov'); labHov = lab; }
   shared.hov.value = lab ? groupOf(lab.p.id) : 0;   // resalta el país solo al pasar por su nombre
-  canvas.style.cursor = lab || unidadEn(e.clientX, e.clientY) ? 'pointer' : '';
+  // el dedo, sobre todo lo que se puede pulsar; apuntando, manda la cruz
+  canvas.style.cursor = !apuntando && (u || lab || pilaEn(x, y) || baseEn(x, y) || (SEL.size && enemigoEn(x, y)) || instalacionEn(x, y)) ? 'pointer' : '';
   const t = describe(e.clientX, e.clientY);
   tip.style.display = t ? 'block' : 'none'; tip.textContent = t;
   tip.style.left = Math.min(innerWidth - 260, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
@@ -1017,9 +1021,9 @@ function hover(e) {
 function click(e) {
   if (apuntando === 'construir') { const uv = pickUV(e.clientX, e.clientY); if (uv) construirBase(toXYZ(...uv).normalize()); return; }
   if (apuntando) { const uv = pickUV(e.clientX, e.clientY); if (uv) ordenar('objetivo', toXYZ(...uv).normalize()); return; }
-  const pl = pilaEn(e.clientX, e.clientY); if (pl && !(SEL.size && enemigoEn(e.clientX, e.clientY))) return abrePila(pl);
   const u = unidadEn(e.clientX, e.clientY);
-  if (u) return seleccionar(u, e.shiftKey || e.metaKey || e.ctrlKey);
+  if (u && !(u._pila && SEL.size && enemigoEn(e.clientX, e.clientY))) return seleccionar(u, e.shiftKey || e.metaKey || e.ctrlKey);
+  const pl = pilaEn(e.clientX, e.clientY); if (pl && !(SEL.size && enemigoEn(e.clientX, e.clientY)) && S.zoom < ZMAX * .95) return abrePila(pl);
   const bm = baseEn(e.clientX, e.clientY); if (bm) return abrirInst(bm, e.clientX, e.clientY);
   if (enemigoEn(e.clientX, e.clientY)) { if (SEL.size) return atacaEnemigo(e.clientX, e.clientY); if (e.pointerType === 'touch') return infoToque(e.clientX, e.clientY); }   // con unidades seleccionadas, pulsar a un enemigo es atacarlo
   const l = etiquetaEn(e.clientX, e.clientY);
@@ -2740,14 +2744,15 @@ function cabe(huecos, dueno, mar) {
   for (const [x, y] of huecos) { const uv = pickUV(x, y); if (!uv) return false; const t = idAt(...uv); if (mar ? t.z === 3 : t.z !== 3 || byId.get(t.o)?.jug !== dueno) return false; }   // tierra de su país (sus aguas no valen) o agua
   return true;
 }
-// Icono agrupado: cuando los de un sitio no caben, uno solo con el total; al pulsarlo se acerca el mapa
+// Icono agrupado: cuando los de un sitio no caben, uno solo con el total. Al pulsarlo se seleccionan todos (y en el panel de
+// órdenes se elige por tipo): antes solo acercaba el mapa y, con el zoom al máximo, no había forma de darles órdenes (Miguel)
 function pintaPila(el, k, total, x, y, det, w) {
   const img = el.firstChild; if (img.getAttribute('src') !== ICO[k].ico) img.setAttribute('src', ICO[k].ico); img.style.transform = '';
   el.children[1].textContent = corto(total); el.children[2].style.display = 'none';
-  el.className = 'ud pila'; el._info = null; el._pila = { w, det, k };
+  el.className = 'ud pila' + (det.every(d => SEL.has(d.id)) ? ' sel' : ''); el._info = null; el._pila = { w, det, k };
   el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.display = '';
 }
-function pilaEn(cx, cy) { for (const el of [...pool, ...poolE]) if (el.style.display !== 'none' && el._pila && Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy) < 24 * KI) return el._pila; return null; }
+function pilaEn(cx, cy) { for (const el of poolE) if (el.style.display !== 'none' && el._pila && Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy) < 24 * KI) return el._pila; return null; }   // enemigos agrupados: al pulsarlos se acerca el mapa
 function abrePila(p) { const [lo, la] = uvToLonLat(...toUV(V3(p.w))); animateTo({ lon: lo, lat: la, zoom: Math.min(ZMAX, Math.max(S.zoom * 2.2, 5)) }); }
 // Sonido corto al seleccionar, según el tipo (el de más unidades de la selección): sonar, bocina, reactor, rotor, motor, radio…
 function sonidoSel() {
@@ -2921,16 +2926,18 @@ const SING = { efectivos_activos: 'Efectivo en activo', reservistas: 'Reservista
   nuclear_tactico: 'Misil nuclear táctico', nuclear_medio: 'Misil nuclear de medio alcance', cabezas_nucleares: 'Misil nuclear intercontinental', termonuclear: 'Misil termonuclear' };
 const nomU = (k, c) => c === 1 ? SING[k] : ICO[k].nom;
 function unidadEn(cx, cy) { // icono bajo el puntero (no captan eventos para no estorbar al arrastre del globo)
-  let best = null, bd = 24 * KI;
+  let best = null, bd = Infinity;
   for (const el of pool) {
-    if (el.style.display === 'none' || !el._info) continue;
-    const d = Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy);
+    if (el.style.display === 'none' || !(el._info || el._pila)) continue;
+    const dx = cx - parseFloat(el.style.left), dy = cy - parseFloat(el.style.top), d = Math.hypot(dx, dy);
+    if (Math.abs(dx) > 24 * KI || dy > 24 * KI || dy < -(el.children[1].textContent ? 21 * KI + 17 : 24 * KI)) continue;   // el globo de la cifra también cuenta
     if (d < bd) { bd = d; best = el; }
   }
   return best;
 }
+const cuenta = L => { const n = new Map(); for (const g of L) n.set(g.k, (n.get(g.k) || 0) + g.n); return n; };   // unidades por tipo
 function seleccionar(el, sumar) {
-  const ids = el._info.det.map(d => d.id);
+  const ids = (el._info || el._pila).det.map(d => d.id);
   if (!sumar) SEL = new Set(ids);
   else if (ids.every(i => SEL.has(i))) ids.forEach(i => SEL.delete(i));
   else ids.forEach(i => SEL.add(i));
@@ -2986,15 +2993,24 @@ function listaOrdenes(L) {
   }).join('')
     + (L.length > 8 ? `<li class="mas">y ${L.length - 8} grupos más</li>` : '');
 }
+// Selección de varios tipos: botones para quedarse con uno solo (TIPO) o volver a todos. CONJ guarda la selección completa
+let TIPO = null, CONJ = new Set();
+const conjunto = () => (S.ejercito?.g || []).filter(g => CONJ.has(g.id) && g.n > 0);
+function tiposPanel() {
+  const n = cuenta(conjunto()); if (n.size < 2) return '';
+  return `<div class="tipos" role="group" aria-label="Elegir por tipo"><button data-tipo="" aria-pressed="${!TIPO}">Todos</button>${[...n].map(([k, c]) => `<button data-tipo="${k}" aria-pressed="${TIPO === k}"><img src="${ICO[k].ico}" alt="">${esc(ICO[k].nom)}<b>${corto(c)}</b></button>`).join('')}</div>`;
+}
 // soloLista: refresco periódico sin tocar los controles (para no interrumpir si se está moviendo una barra)
 function pintaOrdenes(soloLista) {
   const L = sel();
   if (!L.length) { ficha.hidden = true; VOLVER = false; if (apuntando !== 'construir') apuntar(false); return; }
+  if (!TIPO || !L.every(g => g.k === TIPO && CONJ.has(g.id))) { TIPO = null; CONJ = new Set(L.map(g => g.id)); }
   const tipos = [...new Set(L.map(g => g.k))], total = L.reduce((s, g) => s + g.n, 0);
   if (!CANT || CANT > total) CANT = total;
   const titulo = tipos.length === 1 ? `${nomU(tipos[0], total)} · ${fmt(total)}` : `${L.length} grupos · ${fmt(total)} unidades`;
   if (soloLista && !ficha.hidden && ficha.querySelector('.og')) {
     ficha.querySelector('.og').innerHTML = listaOrdenes(L); ficha.querySelector('.fi-cab b').textContent = titulo;
+    const nt = cuenta(conjunto()); for (const b of ficha.querySelectorAll('.tipos [data-tipo]:not([data-tipo=""])')) { const c = nt.get(b.dataset.tipo) || 0; b.lastChild.textContent = corto(c); b.disabled = !c; }
     const r = ficha.querySelector('[data-cant]'), nn = ficha.querySelector('[data-cantn]'), tt = ficha.querySelector('.cant b');
     if (r && +r.max !== total) { r.max = nn.max = total; r.value = nn.value = CANT; tt.textContent = 'de ' + fmt(total); }
     return;
@@ -3008,8 +3024,9 @@ function pintaOrdenes(soloLista) {
     : apuntando === 'atacar' ? (TACTIL ? 'Toca en el mapa el punto o el enemigo que quieres atacar.' : 'Pulsa en el mapa (clic izquierdo o derecho) el punto que quieres atacar · Esc para cancelar.')
     : apuntando === 'mover' ? (TACTIL ? 'Toca en el mapa el destino.' : 'Pulsa en el mapa (clic izquierdo o derecho) el destino · Esc para cancelar.')
     : sinAtaque.length ? `${sinAtaque.join(', ')} no combaten: no irán al ataque (sí pueden moverse).`   : TACTIL ? 'Mantén pulsado el mapa para moverlas allí (o toca «Mover» y el destino). Tropas y tanques van por carretera; barcos, por mar.' : 'Clic derecho en el mapa para moverlas allí. Tropas y tanques van por carretera; barcos, por mar. pv = puntos de vida; lo mecánico se repara un 20 % al día (los aviones, un 50 % en su base) y lo que llega al 0 % queda destruido.';
+  const sx = ficha.querySelector('.tipos')?.scrollLeft || 0;   // en móvil la fila de tipos se desliza: que no vuelva al principio
   ficha.innerHTML = `${CERRAR}<div class="fi-cab"><img src="${ICO[tipos[0]].ico}" alt=""><div><b>${esc(titulo)}</b><span>${TACTIL ? (L.length === 1 ? 'Mantén pulsado otro grupo para añadirlo' : 'Mantén pulsado un grupo para añadirlo o quitarlo') : L.length === 1 ? 'Grupo seleccionado' : 'Pulsa con ⇧ o ⌘ para añadir o quitar grupos'}</span></div></div>
-    <ul class="og">${listaOrdenes(L)}</ul>
+    ${tiposPanel()}<ul class="og">${listaOrdenes(L)}</ul>
     <label class="cant"><span>Unidades que actúan</span><input type="range" min="1" max="${total}" step="1" value="${CANT}" data-cant>
       <input type="number" min="1" max="${total}" value="${CANT}" data-cantn aria-label="Número de unidades"><b>de ${fmt(total)}</b></label>
     <div class="acc5">
@@ -3023,6 +3040,7 @@ function pintaOrdenes(soloLista) {
     <label class="radio"><span>Radio de defensa</span><input type="range" min="0" max="3" step="0.01" value="${Math.log10(radio)}" data-radio><b>${fmt(radio)} km</b></label>
     <p class="note" id="ordNota">${nota}</p>`;
   ficha.hidden = false; ficha.classList.toggle('apunta', !!apuntando && MOVIL.matches);
+  if (sx) ficha.querySelector('.tipos')?.scrollTo(sx, 0);
   if (apuntando && MOVIL.matches) ficha.insertAdjacentHTML('beforeend', '<button class="sec fi-cancela" data-cancela>Cancelar</button>');
 }
 // Opciones de «Volver a base»: la más cercana, la de origen o un traslado a otra
@@ -3131,6 +3149,8 @@ function ordenar(o, extra, conf) {
 ficha.addEventListener('click', e => {
   if (e.target.closest('.cerrar')) { SEL.clear(); pintaOrdenes(); dirty = true; return; }
   if (e.target.closest('[data-cancela]')) { apuntar(false); pintaOrdenes(); return; }
+  const tp = e.target.closest('[data-tipo]');
+  if (tp) { TIPO = tp.dataset.tipo || null; SEL = new Set(conjunto().filter(g => !TIPO || g.k === TIPO).map(g => g.id)); CANT = 0; apuntar(false); pintaOrdenes(); dirty = true; sonidoSel(); return; }
   const vb = e.target.closest('[data-vb]'); if (vb) { volverABase(vb.dataset.vb); return; }
   const b = e.target.closest('[data-o]'); if (!b) return;
   if (b.dataset.o === 'base') { VOLVER = !VOLVER; pintaOrdenes(); return; }
@@ -3763,7 +3783,7 @@ $('diploBtn').onclick = () => { const el = $('diplo'); el.hidden = !el.hidden; i
 // ---------- Ayuda y recorrido de la primera partida ----------
 const TUTO = [
   ['Bienvenido, comandante', 'Diriges las fuerzas armadas de tu país en el mundo de diciembre de 2026. Gana conquistando países o reuniendo aliados; pierdes si tu país se rinde. Este recorrido dura un minuto.', null],
-  ['Tus unidades', 'Los iconos con tu bandera son tuyos. <b>Clic</b> selecciona un grupo, <b>⇧ + clic</b> añade otro y <b>⇧ + arrastrar</b> dibuja un recuadro. <b>Ctrl + 1…9</b> guarda la selección y <b>1…9</b> la recupera. En «Militar» tienes la lista de todos tus grupos.', 'milBtn'],
+  ['Tus unidades', 'Los iconos con tu bandera son tuyos. <b>Clic</b> selecciona un grupo, <b>⇧ + clic</b> añade otro y <b>⇧ + arrastrar</b> dibuja un recuadro. Si un icono reúne varios tipos, se seleccionan todos y en el panel eliges con cuál te quedas. <b>Ctrl + 1…9</b> guarda la selección y <b>1…9</b> la recupera. En «Militar» tienes la lista de todos tus grupos.', 'milBtn'],
   ['Órdenes', 'Con unidades seleccionadas, <b>clic derecho</b> en el mapa las mueve; si es una de tus bases, se trasladan allí. En el panel de órdenes: <b>Atacar</b> (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base.', null],
   ['Tienda y economía', 'Tu presupuesto de defensa entra poco a poco en tus fondos y crece con tus centrales eléctricas y tus conquistas. En la tienda eliges qué comprar y <b>dónde se entrega</b>; lo que está en camino sale a la izquierda con su barra de progreso.', 'tiendaBtn'],
   ['Diplomacia', 'Habla con cualquier país: alianzas, paz o amenazas. Si atacas a alguien, <b>sus aliados reaccionan</b>: unos ofrecen mediar y otros te dan un ultimátum.', 'diploBtn'],
@@ -3771,7 +3791,7 @@ const TUTO = [
   ['Registro y ayuda', 'La <b>campana</b> guarda todo lo que pasa; pulsa un suceso para ir a él. El botón <b>?</b> abre la ayuda y repite este recorrido. ¡Suerte!', 'regBtn'],
 ];
 if (TACTIL) {   // en pantallas táctiles, los pasos que hablan de ratón y teclado cambian
-  TUTO[1][1] = 'Los iconos con tu bandera son tuyos. <b>Toca</b> un grupo para seleccionarlo y <b>mantén pulsado</b> otro para añadirlo. En «Militar» tienes la lista de todos tus grupos.';
+  TUTO[1][1] = 'Los iconos con tu bandera son tuyos. <b>Toca</b> un grupo para seleccionarlo y <b>mantén pulsado</b> otro para añadirlo. Si un icono reúne varios tipos, se seleccionan todos y en el panel eliges con cuál te quedas. En «Militar» tienes la lista de todos tus grupos.';
   TUTO[2][1] = 'Con unidades seleccionadas, <b>mantén pulsado el mapa</b> para moverlas allí; si es una de tus bases, se trasladan. En el panel de órdenes: <b>Atacar</b> (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base. <b>Tocar</b> cualquier cosa del mapa te dice qué es.';
   TUTO[5][1] = 'El botón de pausa para el juego y ×1 cambia la velocidad (×2, ×5). Nada más lo detiene: en las batallas y ante cualquier suceso el tiempo sigue, y el móvil vibra para avisarte.';
   TUTO[6][1] = 'La <b>campana</b> guarda todo lo que pasa; toca un suceso para ir a él. Las ventanas se cierran con su ✕ o deslizándolas hacia abajo. En el menú <b>Mapa</b> tienes la ayuda (desde la que se repite este recorrido), la música y el sonido. Añade el juego a la pantalla de inicio para jugar a pantalla completa. ¡Suerte!';
@@ -3788,14 +3808,14 @@ $('tuto').addEventListener('click', e => { const b = e.target.closest('[data-tu]
 function pintaAyuda() {
   $('ayuda').innerHTML = `${CERRAR}<h2>Ayuda</h2>
     ${TACTIL ? `<h3>Gestos</h3><dl class="ay-t">
-      <dt>Tocar</dt><dd>Selecciona un grupo, abre una instalación o un país (su nombre) y te dice qué hay en ese punto</dd><dt>Mantener pulsado un grupo</dt><dd>Lo añade o lo quita de la selección</dd>
+      <dt>Tocar</dt><dd>Selecciona un grupo, abre una instalación o un país (su nombre) y te dice qué hay en ese punto</dd><dt>Mantener pulsado un grupo</dt><dd>Lo añade o lo quita de la selección</dd><dt>Varios tipos</dt><dd>Los botones del panel de órdenes dejan solo uno (p. ej. las fragatas)</dd>
       <dt>Mantener pulsado el mapa</dt><dd>Mueve lo seleccionado allí; sobre una base tuya, se traslada</dd><dt>Arrastrar</dt><dd>Gira el globo</dd><dt>Pellizcar</dt><dd>Acerca o aleja</dd>
       <dt>Militar</dt><dd>Lista de tus grupos: tócalos para seleccionarlos y verlos</dd>
       <dt>Cerrar una ventana</dt><dd>Su ✕, deslizarla hacia abajo desde arriba o «Atrás». En el móvil se ve una ventana cada vez: al cerrarla vuelve la que había debajo</dd>
       <dt>Barra de batalla</dt><dd>Tócala para ver el detalle y las bajas; «Ver» centra el combate</dd></dl>
       <p class="note">Para jugar a pantalla completa, añade el juego a la pantalla de inicio (en iPhone: Compartir → Añadir a pantalla de inicio).</p>` : `<h3>Ratón y teclado</h3><dl class="ay-t">
       <dt>Clic</dt><dd>Selecciona unidades, instalaciones o un país (pulsando su nombre)</dd><dt>⇧ + clic</dt><dd>Añade o quita grupos de la selección</dd>
-      <dt>⇧ + arrastrar</dt><dd>Selecciona con un recuadro</dd><dt>Clic derecho</dt><dd>Mueve lo seleccionado; sobre una base tuya, se traslada allí</dd>
+      <dt>⇧ + arrastrar</dt><dd>Selecciona con un recuadro</dd><dt>Varios tipos</dt><dd>Los botones del panel de órdenes dejan solo uno (p. ej. las fragatas)</dd><dt>Clic derecho</dt><dd>Mueve lo seleccionado; sobre una base tuya, se traslada allí</dd>
       <dt>Ctrl + 1…9</dt><dd>Guarda la selección como grupo</dd><dt>1…9</dt><dd>Recupera ese grupo (dos veces: lo centra en el mapa)</dd>
       <dt>Espacio</dt><dd>Pausa o reanuda</dd><dt>Esc</dt><dd>Cierra lo último abierto o cancela la orden</dd><dt>+ / − y flechas</dt><dd>Zoom y desplazamiento</dd></dl>`}
     <h3>Cómo se juega</h3><ul class="ay-l">
