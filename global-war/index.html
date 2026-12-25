@@ -174,6 +174,15 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #diploBtn{position:relative}#diploBtn[data-n]::after{content:attr(data-n);position:absolute;top:-3px;right:-2px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#ff453a;color:#fff;font:700 10.5px/17px var(--font);text-align:center}
 .dl-c em{font:700 10.5px/16px var(--font);min-width:16px;padding:0 4px;box-sizing:border-box;text-align:center;border-radius:999px;background:#ff453a;color:#fff;margin-left:4px}
 .ud.enemigo b{background:#3a3a3c}
+/* Blanco fijado: cuatro esquinas de mira alrededor del icono enemigo al que atacan (o van a atacar) tus unidades */
+.ud.fijado{z-index:3}.ud.fijado::after{content:"";position:absolute;inset:-9px;pointer-events:none;--l:linear-gradient(#ff5a4f 0 0);background:var(--l) 0 0/12px 2.5px,var(--l) 0 0/2.5px 12px,var(--l) 100% 0/12px 2.5px,var(--l) 100% 0/2.5px 12px,var(--l) 0 100%/12px 2.5px,var(--l) 0 100%/2.5px 12px,var(--l) 100% 100%/12px 2.5px,var(--l) 100% 100%/2.5px 12px;background-repeat:no-repeat;filter:drop-shadow(0 0 1.5px rgba(0,0,0,.9));animation:fija 1.6s ease-in-out infinite}
+@keyframes fija{50%{transform:scale(1.12)}}@media (prefers-reduced-motion:reduce){.ud.fijado::after{animation:none}}
+.fija{display:flex;align-items:center;gap:9px;margin-top:10px;padding:7px 8px 7px 10px;border-radius:14px;background:rgba(255,69,58,.16);box-shadow:inset 0 0 0 1px rgba(255,69,58,.5)}
+.fija img{width:28px;height:28px;object-fit:contain;flex:none}.fija span{flex:1;min-width:0;color:#ff9b93;font:600 11px/1.3 var(--font)}.fija b{display:block;color:var(--ink);font:650 13.5px/1.25 var(--font)}
+.fija button{width:32px;height:32px;flex:none;border-radius:50%;background:rgba(255,255,255,.1);color:var(--ink);font:600 12px var(--font)}
+.en-l{list-style:none;margin:7px 0 0;padding:0;display:grid;gap:5px;max-height:min(46vh,300px);overflow:auto;scrollbar-width:thin}
+.en-l button{display:flex;align-items:center;gap:9px;width:100%;min-height:42px;padding:5px 9px;border-radius:12px;background:rgba(255,255,255,.08);color:var(--ink);text-align:left}.en-l button:hover{background:rgba(255,255,255,.16)}
+.en-l+.acc{margin-top:8px}.en-l img{width:26px;height:26px;object-fit:contain;flex:none}.en-l span{min-width:0}.en-l b{display:block;font:600 13px/1.25 var(--font)}.en-l i{display:block;color:var(--mute);font:400 12px/1.3 var(--font)}
 .ud.pila.mar::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(circle,rgba(64,170,255,.45),rgba(64,170,255,0) 70%);z-index:-1}
 #yoBox{display:none!important}   /* la insignia «Comandante · país» no aporta: Miguel la quitó */
 html,body{overscroll-behavior:none}body{touch-action:manipulation}   /* sin rebote ni zoom por doble toque fuera del globo */
@@ -427,6 +436,8 @@ html,body{overscroll-behavior:none}body{touch-action:manipulation}   /* sin rebo
 .mov:hover::before,body.arrastrando .mov::before{opacity:1}
 body.arrastrando,body.arrastrando *{cursor:grabbing!important;-webkit-user-select:none;user-select:none}
 body.arrastrando .mov{transition:none;animation:none}
+.pguar{display:flex;align-items:center;gap:12px;margin-bottom:12px}.pguar b{display:block;font:700 21px/1.2 var(--font);letter-spacing:-.02em}.pguar div span{display:block;font-size:13px;color:var(--mute);margin-top:2px}
+#pGuar{padding:14px;border-radius:20px;background:rgba(255,255,255,.07)}#pGuar[hidden]{display:none}#pGuar .pri{width:100%;min-height:44px}#pGuar .note{margin:0}#partida.mapa #pGuar{padding:0;background:none}#partida.mapa .pguar{display:none}
 #partida h2{font:700 24px/1.1 var(--font);letter-spacing:-.025em;margin:0}
 #partida.mapa h2{font-size:18px}
 #partida .sub{color:var(--mute);font-size:14px;margin:-4px 0 0}
@@ -647,6 +658,7 @@ body.arrastrando .mov{transition:none;animation:none}
 </nav>
 <div id="velo" hidden></div>
 <div id="partida" class="box" role="dialog" aria-labelledby="ptit" hidden>
+  <div id="pGuar" hidden></div>
   <h2 id="ptit">Nueva partida</h2>
   <p class="sub solo-inicio">Escribe tu nombre y elige el país que vas a dirigir. Con «Elegir en el mapa» puedes recorrer el globo y consultar los datos de cada país antes de decidirte.</p>
   <label class="campo"><span>Tu nombre</span><input type="text" id="pNom" maxlength="24" autocomplete="nickname" spellcheck="false" placeholder="¿Cómo te llamas, comandante?"></label>
@@ -659,6 +671,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=95"></script>
+<script type="module" src="app.js?v=98"></script>
 </body>
 </html>

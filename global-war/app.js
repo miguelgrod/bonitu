@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=95';
+const V = 'v=98';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -63,7 +63,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(FOV, 1, .05, 2000);
 
 const VEC = ['fronteras', 'costas', 'rios_0', 'rios_1', 'carreteras_0', 'carreteras_1', 'carreteras_2', 'carreteras_3'];
-const files = [`relieve_${big ? '8k' : '4k'}.webp`, 'alturas.png', 'ids.png', 'paises.json', 'infraestructuras.json', 'datos_paises.json', 'teselas.json', 'vec/tam.json'];
+const files = [`relieve_${big ? '8k' : '4k'}.webp`, 'alturas.png', 'ids.png', 'paises.json', 'infraestructuras.json', 'datos_paises.json', 'teselas.json', 'vec/tam.json', 'ids_fino.png'];
 total = files.length + VEC.length + 5;
 const base = await Promise.all(files.map(f => f.endsWith('.json') ? loadJSON(f) : loadImg(f)));
 const TAM = base[7];
@@ -97,11 +97,26 @@ function hAt(u, v) { // metros, vecino más cercano (igual que el sombreador)
   const x = Math.min(HW - 1, Math.max(0, Math.floor(u * HW))), y = Math.min(HH - 1, Math.max(0, Math.floor(v * HH)));
   return HM[y * HW + x];
 }
-const IW = imIds.width, IH = imIds.height, ipx = pixels(imIds);
+// De quién es cada punto: territorio (o) y zona (z), 16 bits por celda (z en los bits 12-13). ids.png tiene celdas de ~10 km; las de
+// frontera o costa (bit 15) llevan su detalle de 8 x 8 (~1,2 km) en ids_fino.png (pipeline/scripts/ids_fino.py). Sin él, Melilla
+// era marroquí, un punto de Andorra podía caer en Francia y Mónaco o Gibraltar no existían
+const IW = imIds.width, IH = imIds.height, IDS = new Uint16Array(IW * IH), FN = 8;
+const empaqueta = (q, i) => q[i] | q[i + 2] << 8 | Math.round(q[i + 1] / 60) << 12;
+{ const q = pixels(imIds); for (let i = 0; i < IDS.length; i++) IDS[i] = empaqueta(q, i * 4); }
+const [FINO_C, FINO] = (() => {   // celdas con detalle, en orden, y sus bloques
+  const im = base[8], q = pixels(im), W = im.width, col = W / FN, cab = Math.ceil(IDS.length / 8 / (W * 3)), C = [];
+  for (let k = 0; k < IDS.length; k++) { const b = k >> 3; if (q[Math.floor(b / 3) * 4 + b % 3] >> (7 - (k & 7)) & 1) { IDS[k] |= 0x8000; C.push(k); } }
+  const F = new Uint16Array(C.length * FN * FN);
+  for (let n = 0; n < C.length; n++) { const y0 = cab + Math.floor(n / col) * FN, x0 = n % col * FN; for (let y = 0; y < FN; y++) for (let x = 0; x < FN; x++) F[(n * FN + y) * FN + x] = empaqueta(q, ((y0 + y) * W + x0 + x) * 4); }
+  return [Uint32Array.from(C), F];
+})();
 function idAt(u, v) {
-  const k = (Math.min(IH - 1, Math.floor(v * IH)) * IW + Math.min(IW - 1, Math.floor(u * IW))) * 4;
-  return { o: ipx[k] + ipx[k + 2] * 256, z: Math.round(ipx[k + 1] / 60) };
+  const X = Math.max(0, Math.min(IW * FN - 1, Math.floor(u * IW * FN))), Y = Math.max(0, Math.min(IH * FN - 1, Math.floor(v * IH * FN))), k = Math.floor(Y / FN) * IW + Math.floor(X / FN);
+  let c = IDS[k];
+  if (c & 0x8000) { let a = 0, b = FINO_C.length - 1; while (a < b) { const m = (a + b) >> 1; if (FINO_C[m] < k) a = m + 1; else b = m; } c = FINO[(a * FN + Y % FN) * FN + X % FN]; }
+  return { o: c & 4095, z: c >> 12 & 3 };
 }
+const terrCiudad = c => c[6] || idAt(c[0], c[1]).o;   // territorio de una ciudad de CIU.ciudades
 // (u,v) normalizados (v desde arriba) -> punto 3D, igual que SphereGeometry
 function toXYZ(u, v, lift = 0) {
   const phi = u * Math.PI * 2, th = v * Math.PI, r = R + hAt(u, v) / 1000 * KM * EX + lift;
@@ -848,9 +863,9 @@ function cajaFin(e) {
 let largo = null, largoHecho = false;
 function pulsacionLarga(x, y) {
   largoHecho = true; vibra(20);
-  const u = unidadEn(x, y); if (u) { seleccionar(u, true); return; }
-  if (SEL.size && enemigoEn(x, y)) { atacaEnemigo(x, y); return; }
-  if (SEL.size) { const uv = pickUV(x, y); if (uv) { if (apuntando !== 'atacar') apuntando = 'mover'; ordenar('objetivo', toXYZ(...uv).normalize()); } return; }
+  const u = unidadEn(x, y), en = enemigoEncima(x, y, u, false); if (en) { SEL.size ? atacaEnemigo(en, x, y) : abrirEnemigo(en, x, y); return; }
+  if (u) { seleccionar(u, true); return; }
+  if (SEL.size) { const uv = pickUV(x, y); if (apuntando === 'atacar') atacaPunto(x, y); else if (uv) { apuntando = 'mover'; ordenar('objetivo', toXYZ(...uv).normalize()); } return; }
   infoToque(x, y);
 }
 function infoToque(x, y) {   // sin ratón no hay «hover»: la descripción sale al tocar, unos segundos
@@ -908,10 +923,10 @@ canvas.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault();
 canvas.addEventListener('contextmenu', e => {
   e.preventDefault();
   if (e.button !== 2 || !SEL.size) return;
-  if (enemigoEn(e.clientX, e.clientY)) { atacaEnemigo(e.clientX, e.clientY); return; }   // clic derecho sobre un enemigo: atacarlo
+  const en = enemigoEn(e.clientX, e.clientY); if (en) { atacaEnemigo(en, e.clientX, e.clientY); return; }   // clic derecho sobre un enemigo: atacarlo
   const uv = pickUV(e.clientX, e.clientY); if (!uv) return;
-  if (apuntando !== 'atacar') apuntando = 'mover';
-  ordenar('objetivo', toXYZ(...uv).normalize());
+  if (apuntando === 'atacar') return atacaPunto(e.clientX, e.clientY);
+  apuntando = 'mover'; ordenar('objetivo', toXYZ(...uv).normalize());
 });
 // Cambia el zoom manteniendo fijo el punto del globo bajo (x, y)
 function zoomHacia(z, x, y) {
@@ -969,15 +984,19 @@ function infraAt(cx, cy) {
   return best;
 }
 function describe(cx, cy) {
+  const en = apuntando !== 'mover' && apuntando !== 'construir' && (apuntando ? enemigoEn(cx, cy) : enemigoEncima(cx, cy, unidadEn(cx, cy)));
+  if (en) {
+    const n = SOB.get(en.pais)?.nombre || 'otro país', pulsa = TACTIL ? 'toca' : 'pulsa';
+    if (en.tipos) return `${fuerzasDe(en)}: ${en.tipos.map(([k]) => minus(ICO[k].nom)).filter((x, i, L) => L.indexOf(x) === i).join(', ')} · ${pulsa} para elegir un blanco`;
+    return `${ICO[en.k].nom} de ${n} · cifra desconocida (hará falta espiar) · ${pulsa} para ${SEL.size ? 'atacar a esta unidad' : 'ver quién puede atacarla'}`;
+  }
   const le = !apuntando && !unidadEn(cx, cy) && etiquetaEn(cx, cy);
   if (le) return `${SOB.get(le.p.jug).nombre} · pulsa para ver sus datos`;
-  if (apuntando || (SEL.size && !unidadEn(cx, cy))) { const uv = pickUV(cx, cy); return uv ? (apuntando === 'construir' ? 'Construir base en ' : apuntando === 'atacar' && sel().some(g => ES_MISIL(g.k)) ? `Lanzar sobre ${fmt(angKm(V3(sel()[0].pos), toXYZ(...uv).normalize()))} km: ` : apuntando === 'atacar' ? 'Atacar: ' : apuntando ? 'Mover a: ' : 'Clic derecho: mover a ') + nombreLugar(toXYZ(...uv).normalize()) : ''; }
+  if (apuntando === 'atacar') { const o = objetivoEn(cx, cy), m = sel().find(g => ES_MISIL(g.k)); return o ? (m ? `Lanzar sobre ${fmt(angKm(V3(m.pos), o.p))} km: ` : 'Atacar: ') + (o.nom || nombreLugar(o.p)) : ''; }
+  if (apuntando || (SEL.size && !unidadEn(cx, cy))) { const uv = pickUV(cx, cy); return uv ? (apuntando === 'construir' ? 'Construir base en ' : apuntando ? 'Mover a: ' : 'Clic derecho: mover a ') + nombreLugar(toXYZ(...uv).normalize()) : ''; }
   const bm = baseEn(cx, cy); if (bm) return `${S.bases.find(b => b.id === bm).nombre} · pulsa para ver sus unidades`;
   const ue = unidadEn(cx, cy);
   if (ue?._pila) return `${[...cuenta(ue._pila.det)].map(([k, c]) => `${fmt(c)} ${nomU(k, c).toLowerCase()}`).join(', ')} · ${TACTIL ? 'toca para seleccionarlos' : 'pulsa para seleccionarlos (⇧ para añadir)'}`;
-  if (!ue && pilaEn(cx, cy)) return `Tropas enemigas agrupadas${S.zoom < ZMAX * .95 ? ` · ${TACTIL ? 'toca' : 'pulsa'} para acercarte` : ''}`;
-  const en = enemigoEn(cx, cy);
-  if (en) return `${ICO[en.k].nom} de ${SOB.get(en.pais)?.nombre || 'otro país'} · cifra desconocida (hará falta espiar)${SEL.size ? (TACTIL ? ' · tócalo para atacarlo' : ' · pulsa para atacarlo') : ''}`;
   if (ue) { const u = ue._info; return (u.uno ? `${SING[u.k]} · ${u.uno} de ${u.total}` : `${ICO[u.k].nom} · grupo de ${fmt(u.total)}`) + ' · pulsa para dar órdenes (⇧ para añadir)'; }
   const inf = infraAt(cx, cy);
   if (inf) {
@@ -1013,19 +1032,20 @@ function hover(e) {
   if (lab !== labHov) { labHov?.el.classList.remove('hov'); lab?.el.classList.add('hov'); labHov = lab; }
   shared.hov.value = lab ? groupOf(lab.p.id) : 0;   // resalta el país solo al pasar por su nombre
   // el dedo, sobre todo lo que se puede pulsar; apuntando, manda la cruz
-  canvas.style.cursor = !apuntando && (u || lab || pilaEn(x, y) || baseEn(x, y) || (SEL.size && enemigoEn(x, y)) || instalacionEn(x, y)) ? 'pointer' : '';
+  canvas.style.cursor = !apuntando && (u || lab || enemigoEn(x, y) || baseEn(x, y) || instalacionEn(x, y)) ? 'pointer' : '';
   const t = describe(e.clientX, e.clientY);
   tip.style.display = t ? 'block' : 'none'; tip.textContent = t;
   tip.style.left = Math.min(innerWidth - 260, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
 }
 function click(e) {
   if (apuntando === 'construir') { const uv = pickUV(e.clientX, e.clientY); if (uv) construirBase(toXYZ(...uv).normalize()); return; }
+  if (apuntando === 'atacar') { const en = enemigoEn(e.clientX, e.clientY); return en ? atacaEnemigo(en, e.clientX, e.clientY) : atacaPunto(e.clientX, e.clientY); }   // apuntando a una unidad: a por ella; si no, al punto
   if (apuntando) { const uv = pickUV(e.clientX, e.clientY); if (uv) ordenar('objetivo', toXYZ(...uv).normalize()); return; }
-  const u = unidadEn(e.clientX, e.clientY);
-  if (u && !(u._pila && SEL.size && enemigoEn(e.clientX, e.clientY))) return seleccionar(u, e.shiftKey || e.metaKey || e.ctrlKey);
-  const pl = pilaEn(e.clientX, e.clientY); if (pl && !(SEL.size && enemigoEn(e.clientX, e.clientY)) && S.zoom < ZMAX * .95) return abrePila(pl);
+  // Un enemigo: con unidades seleccionadas, atacarlo; sin ellas, su ficha con las que pueden hacerlo
+  const u = unidadEn(e.clientX, e.clientY), en = !e.shiftKey && enemigoEncima(e.clientX, e.clientY, u);
+  if (en) return SEL.size ? atacaEnemigo(en, e.clientX, e.clientY) : abrirEnemigo(en, e.clientX, e.clientY);
+  if (u) return seleccionar(u, e.shiftKey || e.metaKey || e.ctrlKey);
   const bm = baseEn(e.clientX, e.clientY); if (bm) return abrirInst(bm, e.clientX, e.clientY);
-  if (enemigoEn(e.clientX, e.clientY)) { if (SEL.size) return atacaEnemigo(e.clientX, e.clientY); if (e.pointerType === 'touch') return infoToque(e.clientX, e.clientY); }   // con unidades seleccionadas, pulsar a un enemigo es atacarlo
   const l = etiquetaEn(e.clientX, e.clientY);
   if (l) return select(l.p.jug, false);
   const ins = instalacionEn(e.clientX, e.clientY);
@@ -1130,9 +1150,9 @@ const pisan = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 function bases(sob) {
   const mio = o => byId.get(o)?.jug === sob, p = a => ({ u: a.x, v: a.y, nombre: a.nombre });
   const ciudades = [];
-  for (const [u, v, nombre] of CIU.ciudades) { // ya vienen ordenadas por población
+  for (const c of CIU.ciudades) { // ya vienen ordenadas por población
     if (ciudades.length >= MAX_BASES) break;
-    if (mio(idAt(u, v).o)) ciudades.push({ u, v, nombre });
+    const [u, v, nombre] = c; if (mio(terrCiudad(c))) ciudades.push({ u, v, nombre });
   }
   const aerop = AIR.filter(a => mio(a.pais)).sort((a, b) => a.cat - b.cat);
   let aire = aerop.filter(a => a.militar);
@@ -1146,9 +1166,9 @@ function bases(sob) {
 // elegidos (multiplicado por la raíz de su peso), para cubrir todo el territorio favoreciendo lo estratégico
 function sitiosPersonal(mio, aerop, mar) {
   const cand = []; let n = 0;
-  for (const [u, v, nombre, pob, cap] of CIU.ciudades) {
+  for (const c of CIU.ciudades) {
     if (n >= 40) break;
-    if (mio(idAt(u, v).o)) { cand.push({ u, v, nombre, peso: cap ? 3 : pob >= 1e6 ? 1.5 : 1, cap }); n++; }
+    const [u, v, nombre, pob, cap] = c; if (mio(terrCiudad(c))) { cand.push({ u, v, nombre, peso: cap ? 3 : pob >= 1e6 ? 1.5 : 1, cap }); n++; }
   }
   for (const a of aerop) if (a.militar) cand.push({ u: a.x, v: a.y, nombre: a.nombre, peso: 2 });
   for (const m of mar.slice(0, 3)) cand.push({ ...m, peso: 1.5 });
@@ -1319,7 +1339,7 @@ function rejillaMar() {
   const t0 = performance.now(), m = new Uint8Array(MX * MY), bx = IW / MX, by = IH / MY;
   for (let y = 0; y < MY; y++) for (let x = 0; x < MX; x++) {
     let agua = 0;
-    for (let j = 0; j < by && !agua; j++) for (let i = 0; i < bx; i++) { const k = ((y * by + j) * IW + x * bx + i) * 4; if (Math.round(ipx[k + 1] / 60) !== 3) { agua = 1; break; } }
+    for (let j = 0; j < by && !agua; j++) for (let i = 0; i < bx; i++) { const k = (y * by + j) * IW + x * bx + i; if ((IDS[k] >> 12 & 3) !== 3) { agua = 1; break; } }
     m[y * MX + x] = agua;
   }
   // Canales y estrechos que a esta resolución quedarían cerrados (lon, lat)
@@ -1400,7 +1420,7 @@ function misBases(dom) {
     const mio = o => byId.get(o)?.jug === yo, propio = o => byId.get(o)._jug0 === yo || !byId.get(o)._jug0 ? 0 : 1;
     const de = (id, u, v, nombre, orden, o) => ({ id, u, v, nombre, orden: propio(o) * 1e3 + orden, pos: A3(toXYZ(u, v).normalize()) });
     const ciu = [];
-    CIU.ciudades.forEach(([u, v, nombre, , cap], i) => { const o = idAt(u, v).o; if (mio(o)) ciu.push(de('c' + i, u, v, nombre, cap ? -1 : ciu.length, o)); });
+    CIU.ciudades.forEach((c, i) => { const [u, v, nombre, , cap] = c, o = terrCiudad(c); if (mio(o)) ciu.push(de('c' + i, u, v, nombre, cap ? -1 : ciu.length, o)); });
     const aire = AIR.map((a, i) => [a, i]).filter(([a]) => mio(a.pais) && (a.militar || a.cat === 0)).map(([a, i]) => de('a' + i, a.x, a.y, a.nombre, a.militar ? a.cat : 10 + a.cat, a.pais));
     const mar = PORT.map((p, i) => [p, i]).filter(([p]) => mio(p.pais)).map(([p, i]) => de('p' + i, p.x, p.y, p.nombre, p.rango, p.pais));
     const mias = (S.bases || []).filter(b => b.ok).map(b => ({ ...b, orden: 500 })), ord = L => L.sort((a, b) => a.orden - b.orden);
@@ -1423,7 +1443,7 @@ function eligeBase(g, modo) {
 // Pone un grupo rumbo a una base. fija: traslado, esa base pasa a ser la suya
 function rumboABase(g, { b, ruta }, fija, sale = ahora()) {
   const c = casa(g);
-  g.base = [...b.pos]; g.lugar = b.nombre; g.obj = null; g.tras = !!fija;
+  g.base = [...b.pos]; g.lugar = b.nombre; g.obj = null; g.tras = !!fija; delete g.blanco; delete g.contra;
   if (fija || angKm(V3(c.pos), V3(b.pos)) < 1) delete g.origen; else g.origen = c;
   if (ruta.length) { g.estado = 'regreso'; g.ruta = ruta; g.sale = sale; } else { g.estado = 'base'; g.ruta = null; g.pos = [...g.base]; g.tras = false; }
 }
@@ -1508,6 +1528,7 @@ function ejercito() {
   return S.ejercito;
 }
 // Guarniciones enemigas: el mismo despliegue que el tuyo, invisibles (niebla de guerra); se crean al atacar un país
+const idEne = () => (S.sigE = (S.sigE || 0) + 1);   // cada guarnición o refuerzo tiene su número: así se puede fijar como blanco
 function guarnicion(pais) {
   S.enemigos ??= {};
   if (!S.enemigos[pais]) {
@@ -1517,6 +1538,7 @@ function guarnicion(pais) {
   }
   const L = S.enemigos[pais];
   if (L.length && !L[0].pais) for (const e of L) e.pais = pais;   // partidas guardadas antes de anotar el país
+  if (L.length && !L[0].id) for (const e of L) e.id ??= idEne();   // recién desplegada, o guardada antes de numerarlas
   return L;
 }
 // --- Respuesta enemiga: los países atacados envían refuerzos ---
@@ -1783,7 +1805,7 @@ function ofensiva(pais, t, P) {
     const r = rutaPara({ k: e.k, pos: e.pos }, A3(destino)); if (!r.ruta) continue;
     const va = Math.max(1, Math.round(e.n * IAE.parte * (.6 + P.beli))); if (va >= e.n && e.n > 3) continue;
     const hp = e.hp * va / e.n; e.base ??= [...e.pos];
-    L.push({ pais, k: e.k, n: va, nMax: va, hp, pos: [...e.pos], base: [...e.base], lugar: e.lugar, estado: 'mov', obj: A3(destino), ruta: r.ruta.map(p => [...p]), sale: t + (ce.preparacion_h || 0) * 36e5, asalto: t });
+    L.push({ id: idEne(), pais, k: e.k, n: va, nMax: va, hp, pos: [...e.pos], base: [...e.base], lugar: e.lugar, estado: 'mov', obj: A3(destino), ruta: r.ruta.map(p => [...p]), sale: t + (ce.preparacion_h || 0) * 36e5, asalto: t });
     e.n -= va; e.hp -= hp; e.nMax = Math.max(e.n, e.nMax - va); n += va; k++;
   }
   if (!n) return;
@@ -1840,7 +1862,7 @@ function refuerzos(pais, hacia, atac) {
     const n = Math.max(1, Math.round(e.n * ENVIA)), hp = e.hp * n / e.n;
     e.base ??= [...e.pos];
     const va = { pais, k: e.k, n, nMax: n, hp, pos: [...e.pos], base: [...e.base], lugar: e.lugar, estado: 'mov', obj: A3(hacia), ruta: r.ruta.map(p => [...p]), sale: t + (CU[e.k].preparacion_h || 0) * 36e5 };
-    if (n >= e.n) Object.assign(e, va); else { e.n -= n; e.hp -= hp; e.nMax = Math.max(e.n, e.nMax - n); L.push(va); }
+    if (n >= e.n) Object.assign(e, va); else { e.n -= n; e.hp -= hp; e.nMax = Math.max(e.n, e.nMax - n); va.id = idEne(); heredaBlanco(e.id, va.id); L.push(va); }
     falta -= hp; enviados += n;
   }
   if (enviados) aviso(`${SOB.get(pais)?.nombre || 'El enemigo'} responde al ataque y moviliza refuerzos`, 'malo');
@@ -1869,7 +1891,7 @@ function tickEnemigos(E, t, horas) {
       for (const e of L) {
         if (e.estado !== 'base' || e.hp <= 0 || !e.base) continue;
         const o = L.find(x => x !== e && x.hp > 0 && x.k === e.k && (!x.estado || x.estado === 'base') && angKm(V3(x.pos), V3(e.base)) < 1);
-        if (o) { o.n += e.n; o.nMax += e.nMax; o.hp += e.hp; e.hp = 0; e.n = 0; }
+        if (o) { o.n += e.n; o.nMax += e.nMax; o.hp += e.hp; e.hp = 0; e.n = 0; heredaBlanco(e.id, o.id); }
       }
       S.enemigos[pais] = L.filter(e => e.hp > 0 || !e.estado);
     }
@@ -1970,7 +1992,7 @@ function conquistar(pais) {
   select(yo, false); pintaOrdenes(); dirty = true; snap();
 }
 function derrota() {
-  S.derrota = true; if (TJ && !TJ.pausa) pausar(true);
+  S.derrota = true; borraPartida(); if (TJ && !TJ.pausa) pausar(true);
   const el = $('rendicion'), yo = S.jugador.pais;
   el.innerHTML = `<div class="rd-cab"><span class="rd-fl">${bandera(yo)}</span><div><b>${esc(SOB.get(yo).nombre)} se rinde</b>
     <span>Han destruido más del 85 % de tu soberanía</span></div></div>
@@ -1991,7 +2013,7 @@ function instInfo(id) {
   const t = id[0], i = +id.slice(1);
   if (t === 'c') {
     const [u, v, nombre, pob, cap] = CIU.ciudades[i], ci = cap ? CI.capital : CI.ciudad;
-    return { id, u, v, nombre, sob: byId.get(idAt(u, v).o)?.jug, tipo: cap ? 'Capital' : 'Ciudad', max: Math.max(ci.vida_min, Math.round(pob / 1e6 * ci.vida_por_millon)) };
+    return { id, u, v, nombre, sob: byId.get(terrCiudad(CIU.ciudades[i]))?.jug, tipo: cap ? 'Capital' : 'Ciudad', max: Math.max(ci.vida_min, Math.round(pob / 1e6 * ci.vida_por_millon)) };
   }
   if (t === 'a') {
     const a = AIR[i], k = a.militar ? 'base_aerea_militar' : ['aeropuerto_internacional', 'aeropuerto', 'aerodromo'][a.cat];
@@ -2209,7 +2231,7 @@ function tickEjercito() {
       const para = g.estado === 'ruta' ? Math.max(1, c.alcance_km * .8) : 0;   // al atacar se detiene a tiro del objetivo
       if (avanza(g, o, para, c.velocidad_kmh * horas)) {
         g.ruta = null;
-        if (g.estado === 'ruta') { g.estado = 'atacando'; aviso(`${ICO[g.k].nom} (${fmt(g.n)}) llegan a su objetivo: ${g.objNom}`, '', g.pos); }
+        if (g.estado === 'ruta') { g.estado = 'atacando'; if (!g.blanco?.ya) aviso(`${ICO[g.k].nom} (${fmt(g.n)}) llegan a su objetivo: ${g.objNom}`, '', g.pos); if (g.blanco) g.blanco.ya = 1; }
         else if (g.estado === 'mov') { g.estado = 'espera'; aviso(`${ICO[g.k].nom} (${fmt(g.n)}) en posición en ${g.objNom}`); }
         else {
           g.estado = 'base'; g.pos = [...g.base]; aviso(`${ICO[g.k].nom} (${fmt(g.n)}) ${g.tras ? `en ${g.lugar}, su nueva base` : `${g.origen ? 'en' : 'de vuelta en'} ${g.lugar}`}`); g.tras = false;
@@ -2224,7 +2246,7 @@ function tickEjercito() {
     const vk = VISION(g.k); if (!vk || g.n <= 0) continue;
     if (!g._mk || angKm(V3(g.pos), V3(g._mk)) > vk / 3) { descubre(V3(g.pos), vk); g._mk = [...g.pos]; }
   }
-  tickEnemigos(E, t, horas); tickSatelites(t); tickBases(t); tickVuelos(t);
+  tickEnemigos(E, t, horas); tickSatelites(t); tickBases(t); tickVuelos(t); sigueBlancos(E, t);
   if (performance.now() - vigT > 1000) { vigT = performance.now(); vigilaSoberania(); tickIA(t); }
   const atac = E.g.filter(g => g.estado === 'atacando' && g.n > 0);
   // Defensa: tus grupos armados que tienen a tiro a un enemigo en combate (o los tiene él a ellos) también combaten
@@ -2285,15 +2307,21 @@ function batalla(atac, dias, E) {
   for (const g of atac) {
     const c = CU[g.k], p = V3(g.pos);
     g._cerca ??= instalacionesCerca(p, Math.max(c.alcance_km, 5) + 400, propio);
-    const sob = g._sob ??= byId.get(idAt(...toUV(p)).o)?.jug;
-    g._enem = sob && sob !== propio ? guarnicion(sob) : [];
+    // A quién se combate: a los países en guerra contigo y al que se ha ordenado atacar (el del blanco o el del punto elegido).
+    // Los neutrales no entran aunque queden a tiro: si no, atacar Tánger con un destructor era declarar la guerra a Portugal
+    const suelo = g._sob ??= byId.get(idAt(...toUV(p)).o)?.jug, B = blancoDe(g), alc = alcanceDe(g);
+    const orden = B ? B.pais : g.estado !== 'atacando' || !g.obj ? null : g.contra !== undefined ? g.contra : byId.get(idAt(...toUV(V3(g.obj))).o)?.jug, contra = S.conquistas?.[orden] ? null : orden;
+    const vale = g._vale = s => !!s && s !== propio && SOB.has(s) && !rendido(s) && (s === contra || !!S.guerra?.[s]);
+    g._enem = [...new Set([contra, suelo])].filter(vale).flatMap(guarnicion);
     if (movil.length) g._enem = [...new Set([...g._enem, ...movil])];
     g._enem = g._enem.filter(e => !rendido(e.pais));
     g._enem.forEach(e => enemigos.add(e));
-    if (sob && sob !== propio && SOB.has(sob) && !rendido(sob)) atacados.set(sob, p);
-    const alc = Math.max(c.alcance_km, 1) + 5;
-    for (const i of g._cerca) if (i.sob && i.sob !== propio && !rendido(i.sob) && !atacados.has(i.sob) && angKm(p, i.pos) <= alc) atacados.set(i.sob, p);
-    for (const i of g._cerca) if (i.arma && !rendido(i.sob)) armadas.set(i.id, i);
+    if (B) { if (vale(B.pais) && vivosDe(B).some(e => angKm(p, V3(e.pos)) <= alc)) atacados.set(B.pais, p); }
+    else {
+      if (vale(suelo)) atacados.set(suelo, p);
+      for (const i of g._cerca) if (vale(i.sob) && !atacados.has(i.sob) && angKm(p, i.pos) <= alc) atacados.set(i.sob, p);
+    }
+    for (const i of g._cerca) if (i.arma && vale(i.sob)) armadas.set(i.id, i);
     g._recibe = 0;
   }
   // Fuego enemigo (con el estado de este instante)
@@ -2315,10 +2343,11 @@ function batalla(atac, dias, E) {
     let tiros = g.n * c.disparos_dia * dias; if (g.mun != null) tiros = Math.min(tiros, g.mun);
     if (tiros <= 0 || !c.ataque) continue;
     let dano = tiros * c.ataque; const tiros0 = tiros;
-    // Blancos: primero lo que puede dañar a este grupo (tropas o bases con defensa), luego tropas, luego instalaciones
-    const blancos = [];
-    for (const e of g._enem) if (e.hp > 0 && c.contra[CU[e.k].clase] > 0) { const d = angKm(p, V3(e.pos)); if (d <= alc) blancos.push({ e, f: c.contra[CU[e.k].clase], d, pri: CU[e.k].contra[c.clase] > 0 ? 0 : 1 }); }
-    if (c.contra.inst > 0) for (const i of g._cerca) if (vidaInst(i) > 0 && !rendido(i.sob)) { const d = angKm(p, i.pos); if (d <= alc) blancos.push({ i, f: c.contra.inst, d, pri: i.arma?.contra[c.clase] > 0 ? 0 : 2 }); }
+    // Blancos: primero lo que puede dañar a este grupo (tropas o bases con defensa), luego tropas, luego instalaciones.
+    // Si se le ha ordenado atacar a una unidad concreta, todo su fuego va a ella hasta destruirla
+    const blancos = [], B = blancoDe(g);
+    for (const e of g._enem) if (e.hp > 0 && c.contra[CU[e.k].clase] > 0 && (!B || B.ids.includes(e.id))) { const d = angKm(p, V3(e.pos)); if (d <= alc) blancos.push({ e, f: c.contra[CU[e.k].clase], d, pri: CU[e.k].contra[c.clase] > 0 ? 0 : 1 }); }
+    if (c.contra.inst > 0 && !B) for (const i of g._cerca) if (vidaInst(i) > 0 && g._vale(i.sob)) { const d = angKm(p, i.pos); if (d <= alc) blancos.push({ i, f: c.contra.inst, d, pri: i.arma?.contra[c.clase] > 0 ? 0 : 2 }); }
     blancos.sort((a, b) => a.pri - b.pri || a.d - b.d);
     // vida enemiga al alcance (para la barra de batalla) y un disparo visual hacia el primer blanco
     // (cada blanco cuenta una sola vez aunque lo tengan a tiro varios grupos)
@@ -2372,7 +2401,7 @@ function modoBatalla(atac, M, recibido) {
     const sigue = now - (BAT.fin || -1e9) < 60000 && BAT.pos && angKm(V3(BAT.pos), V3(atac[0].pos)) < 300;
     const paises = [...M.paises].filter(p => S.guerra?.[p]), nuevo = paises.length ? paises.some(p => !S.guerra[p].anunciada) : !sigue;
     for (const p of paises) S.guerra[p].anunciada = true;
-    Object.assign(BAT, { on: true, ini: now, iniJ: ahora(), nom: sigue ? BAT.nom : atac[0].objNom || atac[0].lugar, pos: sigue ? BAT.pos : [...atac[0].pos], nos0: nosMax, ellos0: Math.max(M.ellos, 1), prev: now });
+    Object.assign(BAT, { on: true, ini: now, iniJ: ahora(), nom: sigue ? BAT.nom : atac[0].blanco?.lugar || atac[0].objNom || atac[0].lugar, pos: sigue ? BAT.pos : [...atac[0].pos], nos0: nosMax, ellos0: Math.max(M.ellos, 1), prev: now });
     if (!sigue) { BAT.oculta = false; $('batLog').innerHTML = ''; bajasPend.clear(); BAT.pais = null; $('batSobF').hidden = true; }
     formaBatalla(); if (!BAT.oculta) $('batalla').hidden = false;
     if (nuevo) { aviso(`¡Comienza la batalla en ${BAT.nom}!`, 'malo', atac[0].pos); sfx('alarma', { tipo: 'combate', txt: `Batalla en ${BAT.nom}`, donde: { pos: atac[0].pos } }); snap(); }
@@ -2518,27 +2547,27 @@ function confirma(titulo, texto, ok = 'Confirmar') {
 }
 $('confirma').addEventListener('click', e => { if (!confirmaLista()) return; if (e.target.closest('[data-si]')) confirmaFin?.(true); else if (e.target.closest('[data-no]')) confirmaFin?.(false); });
 $('velo2').addEventListener('click', () => { if (confirmaLista()) confirmaFin?.(false); });
-function lanzar(L, p, conf) {
-  const yo = S.jugador.pais, sob = byId.get(idAt(...toUV(p)).o)?.jug, km = g => angKm(V3(g.pos), p);
-  if (sob === yo) { aviso('Ese punto está en tu territorio: elige un objetivo extranjero', 'malo'); return; }
+function lanzar(L, p, conf, bl = null, sitio = null) {   // bl: contra una unidad concreta (p es donde está ahora); sitio: como en ordenar()
+  const yo = S.jugador.pais, suelo = sitio?.contra || byId.get(idAt(...toUV(p)).o)?.jug, sob = bl ? bl.pais : suelo, km = g => angKm(V3(g.pos), p);
+  if (suelo === yo) { aviso('Ese punto está en tu territorio: elige un objetivo extranjero', 'malo'); return; }
   if (sob && estadoDiplo(sob) === 'alianza') { aviso(`${SOB.get(sob).nombre} es tu aliado: rompe la alianza antes de atacarlo`, 'malo'); return; }
   const fuera = L.filter(g => km(g) > CU[g.k].alcance_km);
   if (fuera.length) aviso(`Fuera de alcance: ${fuera.map(g => `${ICO[g.k].nom.toLowerCase()} (alcance ${fmt(CU[g.k].alcance_km)} km, el objetivo está a ${fmt(km(g))} km)`).join('; ')}`, 'malo');
   L = L.filter(g => km(g) <= CU[g.k].alcance_km && !enViaje(g)); if (!L.length) { apuntar(false); pintaOrdenes(); return; }
   if (!conf) {
-    const nuc = L.filter(g => CU[g.k].misil.nuclear), cant = Math.min(CANT || Infinity, L.reduce((s, g) => s + g.n, 0)), paz = sob && !S.guerra?.[sob], nom = nombreLugar(p);
+    const nuc = L.filter(g => CU[g.k].misil.nuclear), cant = Math.min(CANT || Infinity, L.reduce((s, g) => s + g.n, 0)), paz = sob && !S.guerra?.[sob], nom = bl ? enBlanco(bl, p) : sitio?.nom || nombreLugar(p);
     if (nuc.length || paz) {
       const kt = Math.max(...L.map(g => CU[g.k].misil.kt || 0));
       confirma(nuc.length ? 'Lanzar un arma nuclear' : `Atacar a ${SOB.get(sob).nombre}`,
         `Vas a lanzar ${fmt(cant)} ${cant === 1 ? 'misil' : 'misiles'} sobre <b>${esc(nom)}</b>${nuc.length ? `, con cabezas de hasta ${kt >= 1000 ? fmt(kt / 1000) + ' Mt' : fmt(kt) + ' kt'}. Arrasará la zona y <b>el mundo entero te condenará</b>` : ''}.${paz ? ` Estás en paz con ${esc(SOB.get(sob).nombre)}: <b>entrarás en guerra</b> y sus aliados reaccionarán.` : ''} No se puede deshacer.`,
-        nuc.length ? 'Lanzar' : 'Atacar').then(si => { if (si) lanzar(L, p, true); else { apuntar(false); pintaOrdenes(); } });
+        nuc.length ? 'Lanzar' : 'Atacar').then(si => { if (si) lanzar(L, p, true, bl, sitio); else { apuntar(false); pintaOrdenes(); } });
       return;
     }
   }
   L = separa(L, Math.min(CANT || Infinity, L.reduce((s, g) => s + g.n, 0)));
-  const E = ejercito(), t = ahora(), nombre = nombreLugar(p); let n = 0, llega = 0;
+  const E = ejercito(), t = ahora(), nombre = bl ? enBlanco(bl, p) : sitio?.nom || nombreLugar(p); let n = 0, llega = 0;
   for (const g of L) {
-    const c = CU[g.k], sale = t + (c.preparacion_h || 0) * 36e5, v = { k: g.k, n: g.n, de: [...g.pos], a: A3(p), sale, llega: sale + Math.max(VUELO_MIN_H, km(g) / c.misil.vuelo_kmh) * 36e5, nombre, pais: sob || null };
+    const c = CU[g.k], sale = t + (c.preparacion_h || 0) * 36e5, v = { k: g.k, n: g.n, de: [...g.pos], a: A3(p), sale, llega: sale + Math.max(VUELO_MIN_H, km(g) / c.misil.vuelo_kmh) * 36e5, nombre, pais: sob || null, ...(sob ? { contra: sob } : {}) };
     (S.vuelos ??= []).push(v); n += g.n; llega = Math.max(llega, v.llega);
     E.max -= g.n * c.vida; g.n = 0; g.hp = 0; g._fusion = true;    // se gastan: no cuentan como perdidos
   }
@@ -2554,7 +2583,7 @@ function tickVuelos(t) {
 const caida = (d, r) => d > r ? 0 : d < r / 2 ? 1 : 2 * (1 - d / r);   // daño entero en la mitad central, hasta 0 en el borde
 function impacto(v) {
   const c = CU[v.k], m = c.misil, p = V3(v.a), r = m.radio_km, yo = S.jugador.pais, E = ejercito();
-  const pais = byId.get(idAt(...toUV(p)).o)?.jug, enemigo = pais && pais !== yo && SOB.has(pais) && !S.conquistas?.[pais];
+  const pais = v.contra || byId.get(idAt(...toUV(p)).o)?.jug, enemigo = pais && pais !== yo && SOB.has(pais) && !S.conquistas?.[pais];
   if (enemigo && !v.enemigo) { guarnicion(pais); if (!S.guerra?.[pais]) { diplo(pais).estado = 'guerra'; guerra(pais); } }
   let tocadas = 0; const caen = [];
   if (!INST_POS) instalacionesCerca(p, 0);
@@ -2653,8 +2682,9 @@ function pintaLineas() {
   const ROJO = [1, .27, .23], VERDE = [.19, .82, .35], AZUL = [.39, .82, 1], BLANCO = [1, .84, .04];
   if (E) for (const g of E.g) {
     const p = V3(g.pos);
-    const camino = k => { let a = p; for (const b of g.ruta || []) { const q = V3(b); arco(a, q, k); a = q; } return a; };
-    if ((g.estado === 'ruta' || g.estado === 'atacando') && g.obj) { camino(ROJO); circ(V3(g.obj), 6, ROJO); }
+    const fin = g.blanco && g.obj && ES_MAR(g.blanco.k) ? enAgua(g.obj) : null;   // un barco atacado en su puerto se pinta en el agua: la línea acaba en su icono
+    const camino = k => { let a = p; for (const [i, b] of (g.ruta || []).entries()) { const q = V3(fin && i === g.ruta.length - 1 ? fin : b); arco(a, q, k); a = q; } return a; };
+    if ((g.estado === 'ruta' || g.estado === 'atacando') && g.obj) { camino(ROJO); circ(V3(fin || g.obj), 6, ROJO); }
     if (g.estado === 'mov' && g.obj) { camino(BLANCO); circ(V3(g.obj), 4, BLANCO); }
     if (g.estado === 'regreso') camino(VERDE);
     if (g.estado === 'defensa') circ(p, g.radio, AZUL);
@@ -2671,9 +2701,24 @@ function enemigoEl() {
   const el = document.createElement('div'); el.className = 'ud enemigo';
   el.innerHTML = '<img alt=""><b>?</b><i class="hpb mal"><s></s></i><span class="fl"></span>'; unidadesEl.appendChild(el); return el;
 }
+// Icono enemigo bajo el puntero: _en = { pais, k, ids, w } con las guarniciones que reúne; si no cabían y es uno solo para varios
+// tipos, tipos = [[k, ids, pais]…]. Si hay otros pegados al más cercano (los barcos de un puerto sobre los tanques de su ciudad),
+// se juntan sus tipos para poder elegir también los que quedan debajo
+const aIcono = (el, cx, cy) => Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy);
 function enemigoEn(cx, cy) {
-  for (const el of poolE) if (el.style.display !== 'none' && Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy) < 22 * KI) return el._en;
-  return null;
+  const L = []; for (const el of poolE) if (el.style.display !== 'none') { const d = aIcono(el, cx, cy); if (d < 24 * KI) L.push([d, el]); }
+  if (!L.length) return null;
+  L.sort((a, b) => a[0] - b[0]);
+  const [d, el] = L[0], x = parseFloat(el.style.left), y = parseFloat(el.style.top), J = L.filter(([, o]) => aIcono(o, x, y) < 16 * KI).map(([, o]) => o._en);
+  if (J.length < 2) return { ...el._en, d };
+  const T = new Map(); for (const en of J) for (const [k, ids, pais] of en.tipos || [[en.k, en.ids, en.pais]]) { const c = pais + k; T.set(c, [k, [...(T.get(c)?.[1] || []), ...ids], pais]); }
+  const tipos = [...T.values()]; return { ...el._en, d, ids: tipos.flatMap(t => t[1]), tipos: tipos.length > 1 ? tipos : null };
+}
+// Lo mismo cuando puede haber un icono tuyo (u) encima: manda el más cercano y, si coinciden, el tuyo, salvo que ya esté seleccionado
+function enemigoEncima(cx, cy, u, empate = true) {
+  const en = enemigoEn(cx, cy); if (!en || !u) return en;
+  const dif = aIcono(u, cx, cy) - en.d; if (Math.abs(dif) > 3) return dif > 0 ? en : null;
+  return empate && SEL.size && (u._info || u._pila).det.every(d => SEL.has(d.id)) ? en : null;
 }
 function unidadEl() {
   const el = document.createElement('div'); el.className = 'ud';
@@ -2752,7 +2797,6 @@ function pintaPila(el, k, total, x, y, det, w) {
   el.className = 'ud pila' + (det.every(d => SEL.has(d.id)) ? ' sel' : ''); el._info = null; el._pila = { w, det, k };
   el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.display = '';
 }
-function pilaEn(cx, cy) { for (const el of poolE) if (el.style.display !== 'none' && el._pila && Math.hypot(parseFloat(el.style.left) - cx, parseFloat(el.style.top) - cy) < 24 * KI) return el._pila; return null; }   // enemigos agrupados: al pulsarlos se acerca el mapa
 function abrePila(p) { const [lo, la] = uvToLonLat(...toUV(V3(p.w))); animateTo({ lon: lo, lat: la, zoom: Math.min(ZMAX, Math.max(S.zoom * 2.2, 5)) }); }
 // Sonido corto al seleccionar, según el tipo (el de más unidades de la selección): sonar, bocina, reactor, rotor, motor, radio…
 function sonidoSel() {
@@ -2867,19 +2911,18 @@ function drawUnits(W, H, cam) {
       });
     }
     // Tropas enemigas a la vista de alguna unidad tuya: se ve qué hay, no cuántos (eso requiere espionaje)
-    const ojos = E.g.filter(g => g.n > 0 && VISION(g.k) > 0).map(g => [V3(g.pos), VISION(g.k)]);
-    const vistos = [], sat = new Set((S.sats || []).filter(s => s.activo).map(s => s.pais));   // o bajo un satélite: todas las de ese país
+    const ve = miradas(), vistos = [], fijos = new Set([BLANCO, ...E.g.map(g => g.blanco)].flatMap(b => b?.ids || []));   // fijos: los que atacan tus grupos, con retícula
     for (const [pais, L] of Object.entries(S.enemigos || {})) for (const e of L) {
       if (e.hp <= 0 || S.foco === 'economia') continue; const marE = ES_MAR(e.k) && !(e.estado === 'mov' || e.estado === 'regreso'), pe = orbita(e, e.estado === 'combate') || V3(marE ? enAgua(e.pos) : e.pos);
-      if (!sat.has(pais) && !ojos.some(([p, km]) => angKm(p, pe) <= km)) continue;
+      if (!ve(pais, pe)) continue;
       const w = pe.clone().multiplyScalar(R + .3);
       if (w.x * cam.x + w.y * cam.y + w.z * cam.z < .15 * R) continue;
       const v = w.project(camera), x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
       if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
       const clave = e._orb ? 'orb' + e.k : marE ? 'mar' : e.estado === 'mov' || e.estado === 'regreso' ? e.estado + (e.estado === 'mov' ? e.obj : e.base).map(x => x.toFixed(4)) : '';
       let c = vistos.find(c => c.pais === pais && c.clave === clave && Math.hypot(c.x - x, c.y - y) < JUNTAR_PX);
-      if (!c) vistos.push(c = { pais, clave, x, y, w: A3(pe), ks: new Set(), hp: {}, hm: {} });
-      c.ks.add(e.k); c.hp[e.k] = (c.hp[e.k] || 0) + e.hp; c.hm[e.k] = (c.hm[e.k] || 0) + (e.nMax || e.n) * CU[e.k].vida;
+      if (!c) vistos.push(c = { pais, clave, x, y, w: A3(pe), ks: new Set(), ids: {}, hp: {}, hm: {} });
+      c.ks.add(e.k); (c.ids[e.k] ??= []).push(e.id); c.hp[e.k] = (c.hp[e.k] || 0) + e.hp; c.hm[e.k] = (c.hm[e.k] || 0) + (e.nMax || e.n) * CU[e.k].vida;
     }
     for (const c of vistos) {
       if (!c.clave || c.clave === 'mar') [c.x, c.y] = enSuSitio(c.x, c.y, c.pais, c.clave === 'mar');
@@ -2887,14 +2930,14 @@ function drawUnits(W, H, cam) {
       if (ks.length > 1 && (!c.clave || c.clave === 'mar') && !cabe(pos, c.pais, c.clave === 'mar')) {   // no caben: un solo icono, sin cifras (niebla de guerra)
         const el = poolE[usedE] ??= enemigoEl(); usedE++; const k = ks[0];
         if (el.firstChild.getAttribute('src') !== ICO[k].ico) el.firstChild.setAttribute('src', ICO[k].ico);
-        el._en = { pais: c.pais, k }; el._pila = { w: c.w, det: [], k }; ponBandera(el, c.pais); el.children[2].style.display = 'none'; el.classList.add('pila');
+        el._en = { pais: c.pais, k, ids: Object.values(c.ids).flat(), tipos: Object.entries(c.ids).map(([t, ids]) => [t, ids, c.pais]), w: c.w }; ponBandera(el, c.pais); el.children[2].style.display = 'none'; el.classList.add('pila'); el.classList.toggle('fijado', el._en.ids.some(i => fijos.has(i)));
         el.style.left = c.x + 'px'; el.style.top = c.y + 'px'; el.style.display = ''; continue;
       }
       for (const [i, k] of ks.entries()) {   // en filas de POR_FILA, como las tuyas
         const fila = Math.floor(i / POR_FILA), x = c.x + (i % POR_FILA - (Math.min(POR_FILA, ks.length - fila * POR_FILA) - 1) / 2) * PASO;
         const el = poolE[usedE] ??= enemigoEl(); usedE++;
         if (el.firstChild.getAttribute('src') !== ICO[k].ico) el.firstChild.setAttribute('src', ICO[k].ico);
-        el._en = { pais: c.pais, k }; el._pila = null; el.classList.remove('pila'); ponBandera(el, c.pais);
+        el._en = { pais: c.pais, k, ids: c.ids[k], w: c.w }; el.classList.remove('pila'); el.classList.toggle('fijado', c.ids[k].some(i => fijos.has(i))); ponBandera(el, c.pais);
         const pc = salud(c.hp[k], c.hm[k]); el.children[2].style.display = pc < 99.5 ? '' : 'none'; el.children[2].firstChild.style.width = pc + '%';
         el.style.left = x + 'px'; el.style.top = c.y + fila * FILA + 'px'; el.style.display = '';
       }
@@ -2938,7 +2981,7 @@ function unidadEn(cx, cy) { // icono bajo el puntero (no captan eventos para no 
 const cuenta = L => { const n = new Map(); for (const g of L) n.set(g.k, (n.get(g.k) || 0) + g.n); return n; };   // unidades por tipo
 function seleccionar(el, sumar) {
   const ids = (el._info || el._pila).det.map(d => d.id);
-  if (!sumar) SEL = new Set(ids);
+  if (!sumar) { SEL = new Set(ids); BLANCO = null; }
   else if (ids.every(i => SEL.has(i))) ids.forEach(i => SEL.delete(i));
   else ids.forEach(i => SEL.add(i));
   CANT = 0; apuntar(false); pintaOrdenes(); dirty = true; sonidoSel();
@@ -2975,7 +3018,7 @@ function viaje(g, destino, para = 0) {
 }
 const ESTADO = {
   base: g => `En base · ${g.lugar}${g.origen ? ` (su base: ${g.origen.lugar})` : ''}`, espera: g => g.objNom ? `En posición en ${g.objNom}` : 'En posición',
-  ruta: g => `Hacia ${g.objNom} · ${viaje(g, g.obj, Math.max(1, CU[g.k].alcance_km * .8))}`,
+  ruta: g => `${g.blanco ? 'A por' : 'Hacia'} ${g.objNom} · ${viaje(g, g.obj, Math.max(1, CU[g.k].alcance_km * .8))}`,
   mov: g => `Hacia ${g.objNom} · ${viaje(g, g.obj)}`,
   atacando: g => `Atacando ${g.objNom}`, regreso: g => `${g.tras ? 'Trasladándose' : g.origen ? 'A repostar' : 'Volviendo'} a ${g.lugar} · ${viaje(g, g.base)}`,
   defensa: g => `Defendiendo un radio de ${fmt(g.radio)} km`, oculto: () => 'Oculto de espías y satélites',
@@ -3003,7 +3046,7 @@ function tiposPanel() {
 // soloLista: refresco periódico sin tocar los controles (para no interrumpir si se está moviendo una barra)
 function pintaOrdenes(soloLista) {
   const L = sel();
-  if (!L.length) { ficha.hidden = true; VOLVER = false; if (apuntando !== 'construir') apuntar(false); return; }
+  if (!L.length) { ficha.hidden = true; VOLVER = false; BLANCO = null; if (apuntando !== 'construir') apuntar(false); return; }
   if (!TIPO || !L.every(g => g.k === TIPO && CONJ.has(g.id))) { TIPO = null; CONJ = new Set(L.map(g => g.id)); }
   const tipos = [...new Set(L.map(g => g.k))], total = L.reduce((s, g) => s + g.n, 0);
   if (!CANT || CANT > total) CANT = total;
@@ -3021,17 +3064,19 @@ function pintaOrdenes(soloLista) {
   const sinAtaque = [...new Set(L.filter(g => !CU[g.k].ataque && !ES_MISIL(g.k)).map(g => ICO[g.k].nom))];
   const toca = TACTIL ? 'Toca' : 'Pulsa';
   const nota = apuntando === 'atacar' && misiles ? (TACTIL ? 'Toca en el mapa el objetivo del misil: el círculo rojo es su alcance.' : 'Pulsa en el mapa el objetivo del misil: el círculo rojo es su alcance · Esc para cancelar.')
-    : apuntando === 'atacar' ? (TACTIL ? 'Toca en el mapa el punto o el enemigo que quieres atacar.' : 'Pulsa en el mapa (clic izquierdo o derecho) el punto que quieres atacar · Esc para cancelar.')
+    : apuntando === 'atacar' ? (TACTIL ? 'Toca la unidad enemiga o el punto del mapa que quieres atacar.' : 'Pulsa la unidad enemiga o el punto del mapa que quieres atacar (clic izquierdo o derecho) · Esc para cancelar.')
     : apuntando === 'mover' ? (TACTIL ? 'Toca en el mapa el destino.' : 'Pulsa en el mapa (clic izquierdo o derecho) el destino · Esc para cancelar.')
+    : BLANCO ? `Elige cuántas van y ${toca.toLowerCase()} «${soloMisiles ? 'Lanzar' : 'Atacar'}»: irán a por ese blanco y solo le dispararán a él.`
     : sinAtaque.length ? `${sinAtaque.join(', ')} no combaten: no irán al ataque (sí pueden moverse).`   : TACTIL ? 'Mantén pulsado el mapa para moverlas allí (o toca «Mover» y el destino). Tropas y tanques van por carretera; barcos, por mar.' : 'Clic derecho en el mapa para moverlas allí. Tropas y tanques van por carretera; barcos, por mar. pv = puntos de vida; lo mecánico se repara un 20 % al día (los aviones, un 50 % en su base) y lo que llega al 0 % queda destruido.';
   const sx = ficha.querySelector('.tipos')?.scrollLeft || 0;   // en móvil la fila de tipos se desliza: que no vuelva al principio
   ficha.innerHTML = `${CERRAR}<div class="fi-cab"><img src="${ICO[tipos[0]].ico}" alt=""><div><b>${esc(titulo)}</b><span>${TACTIL ? (L.length === 1 ? 'Mantén pulsado otro grupo para añadirlo' : 'Mantén pulsado un grupo para añadirlo o quitarlo') : L.length === 1 ? 'Grupo seleccionado' : 'Pulsa con ⇧ o ⌘ para añadir o quitar grupos'}</span></div></div>
+    ${BLANCO ? `<div class="fija"><img src="${ICO[BLANCO.k].ico}" alt=""><span>Blanco<b>${esc(ICO[BLANCO.k].nom)} de ${esc(SOB.get(BLANCO.pais)?.nombre || '')}</b></span><button data-suelta aria-label="Quitar el blanco">✕</button></div>` : ''}
     ${tiposPanel()}<ul class="og">${listaOrdenes(L)}</ul>
     <label class="cant"><span>Unidades que actúan</span><input type="range" min="1" max="${total}" step="1" value="${CANT}" data-cant>
       <input type="number" min="1" max="${total}" value="${CANT}" data-cantn aria-label="Número de unidades"><b>de ${fmt(total)}</b></label>
     <div class="acc5">
       <button class="${apuntando === 'mover' ? 'pri' : 'sec'}" data-o="mover">Mover</button>
-      <button class="${apuntando === 'atacar' ? 'pri' : 'sec'}" data-o="atacar">${soloMisiles ? 'Lanzar' : 'Atacar'}</button>
+      <button class="${apuntando === 'atacar' || BLANCO ? 'pri' : 'sec'}" data-o="atacar">${soloMisiles ? 'Lanzar' : 'Atacar'}</button>
       <button class="sec" data-o="defensa">Defender</button>
       <button class="sec" data-o="oculto">${todosOcultos ? 'Dejar de ocultar' : 'Ocultar'}</button>
       <button class="${VOLVER ? 'pri' : 'sec'}" data-o="base">Volver a base…</button>
@@ -3059,16 +3104,16 @@ ficha.addEventListener('change', e => {
   if ('vuelta' in t.dataset) { for (const g of sel()) g.vuelta = t.value; S.vuelta = t.value; snap(); }
 });
 function apuntar(modo) { apuntando = modo || false; canvas.classList.toggle('apunta', !!apuntando); if (!apuntando) ficha.classList.remove('apunta'); }
-// Nombre de un punto: la ciudad más cercana a menos de 80 km, o el país / las aguas
+// Nombre de un punto: la ciudad de ese país más cercana a menos de 80 km, o el país / las aguas
 function nombreLugar(p) {
-  let best = null, bd = 80;
-  for (const [u, v, nombre] of CIU.ciudades) { const d = angKm(p, toXYZ(u, v).normalize()); if (d < bd) { bd = d; best = nombre; } }
-  const o = byId.get(idAt(...toUV(p)).o), pais = o && SOB.get(o.jug)?.nombre;
+  const o = byId.get(idAt(...toUV(p)).o), pais = o && SOB.get(o.jug)?.nombre; let best = null, bd = 80;
+  for (const c of CIU.ciudades) { const d = angKm(p, toXYZ(c[0], c[1]).normalize()); if (d < bd && (!pais || byId.get(terrCiudad(c))?.jug === o.jug)) { bd = d; best = c[2]; } }   // si no, un punto de Francia salía como «Andorra la Vieja (Francia)»
   return best ? `${best}${pais ? ' (' + pais + ')' : ''}` : pais || 'aguas internacionales';
 }
 // Separa «cant» unidades de los grupos elegidos (en proporción a su tamaño): la parte separada es un grupo nuevo
 // que recibe la orden; el resto se queda como estaba. Devuelve los grupos que actúan.
 function separa(L, cant) {
+  for (const g of L) delete g._orig;   // de una división anterior: si no, la orden buscaría la ruta del grupo de entonces
   const total = L.reduce((s, g) => s + g.n, 0); if (cant >= total) return L;
   const E = S.ejercito, r = reparte(cant, L.map(g => ({ peso: g.n }))), out = [];
   L.forEach((g, i) => {
@@ -3084,44 +3129,146 @@ function enemigoCerca(p, km = Math.max(12, 260 / S.zoom)) {
   for (const pais in S.guerra || {}) if (!rendido(pais)) for (const e of guarnicion(pais)) if (e.hp > 0 && angKm(V3(e._orb ? A3(e._orb[0]) : e.pos), p) <= km) return e;
   return null;
 }
-// Atacar a una unidad enemiga concreta (desde su icono): las tuyas seleccionadas van a por ella
-function atacaEnemigo(x, y) {
-  const uv = pickUV(x, y); if (!uv || !SEL.size) return false;
-  apuntando = 'atacar'; ordenar('objetivo', toXYZ(...uv).normalize()); return true;
+// --- Blancos concretos: atacar a una unidad enemiga (un barco, unos tanques, un pelotón), no a un punto del mapa (Miguel) ---
+// g.blanco = { pais, k, ids, id, lugar, ya }: ids son las guarniciones o refuerzos que reunía el icono pulsado; id, a por cuál va
+// ahora (el más cercano); ya, si ha llegado a tiro. El grupo va hacia él, lo persigue si se mueve mientras lo tenga a la vista y
+// solo le dispara a él. Al destruirlo, los barcos y las tropas se quedan en posición; los aviones y helicópteros, y lo que aún iba
+// de camino, vuelven a su base (los que se quedaban sobrevolando territorio enemigo caían bajo el fuego de los refuerzos).
+let BLANCO = null;   // elegido en la ficha del enemigo, a falta de pulsar «Atacar» en el panel de órdenes
+const alcanceDe = g => Math.max(CU[g.k].alcance_km, 1) + 5;
+const eficaz = (k, kb) => CU[k].ataque > 0 ? CU[k].contra[CU[kb].clase] || 0 : 0;   // 0: no puede hacerle daño
+const minus = s => s.replace(/^\p{Lu}(?!\p{Lu})/u, c => c.toLowerCase());
+const nomBlanco = b => `${minus(ICO[b.k].nom)} de ${SOB.get(b.pais)?.nombre || 'otro país'}`;   // siempre en plural: la cifra no se sabe
+const sitioDe = (pais, p) => nombreLugar(p).replace(` (${SOB.get(pais)?.nombre})`, '');
+const enBlanco = (b, p) => `${nomBlanco(b)} en ${sitioDe(b.pais, p)}`;
+const blancoDe = g => g.estado === 'atacando' ? g.blanco : null;
+const vivosDe = b => S.conquistas?.[b.pais] || rendido(b.pais) ? [] : guarnicion(b.pais).filter(e => e.hp > 0 && b.ids.includes(e.id));
+const cercano = (L, p) => L.reduce((a, e) => { const d = angKm(p, V3(e.pos)); return !a || d < a[0] ? [d, e] : a; }, null)?.[1];
+// Si una guarnición fijada se divide para enviar refuerzos (o se reúne al volver), lo nuevo también es el blanco
+function heredaBlanco(de, a) { for (const b of [BLANCO, ...(S.ejercito?.g || []).map(g => g.blanco)]) if (b?.ids.includes(de) && !b.ids.includes(a)) b.ids.push(a); }
+// Lo que ves de los demás países: lo que tiene a la vista alguna de tus unidades y lo que hay bajo tus satélites
+function miradas() {
+  const ojos = (S.ejercito?.g || []).filter(g => g.n > 0 && VISION(g.k) > 0).map(g => [V3(g.pos), VISION(g.k)]), sat = new Set((S.sats || []).filter(s => s.activo).map(s => s.pais));
+  return (pais, p) => sat.has(pais) || ojos.some(([o, km]) => angKm(o, p) <= km);
 }
-function ordenar(o, extra, conf) {
+// Ruta hasta quedar a tiro del blanco: si el camino acaba demasiado lejos (un barco y unos tanques tierra adentro), no vale
+function rutaBlanco(g, e) {
+  const r = rutaPara(g, [...e.pos]); if (!r.ruta) return r;
+  const d = angKm(V3(r.ruta.at(-1) || g.pos), V3(e.pos));
+  return d > alcanceDe(g) ? { motivo: `no pueden acercarse a menos de ${fmt(d)} km y alcanzan ${fmt(CU[g.k].alcance_km)} km` } : r;
+}
+function sueltaBlanco(g) {   // deja el ataque: en su base si aún no había salido; si no, en posición donde esté
+  const b = g.blanco; delete g.blanco;
+  g.ruta = null; g.estado = angKm(V3(g.pos), V3(g.base)) < 1 ? 'base' : 'espera'; if (b) { g.obj = null; g.objNom = b.ya ? b.lugar : ''; }
+  dirty = true;
+}
+function terminaBlanco(g) {   // misión acabada: true si vuelve a su base
+  const vuelve = medio(g.k) === 'aire' || (g.estado === 'ruta' && !g.blanco.ya); sueltaBlanco(g);
+  const v = vuelve && g.estado !== 'base' && eligeBase(g, g.vuelta || S.vuelta || 'origen'); if (v) rumboABase(g, v, false);
+  return !!v;
+}
+function sigueBlancos(E, t) {   // cada paso: ¿sigue vivo?, ¿se ha movido?, ¿lo tenemos a tiro?
+  let ve = null, calculada = false; const caidos = new Map();
+  for (const g of E.g) {
+    const b = g.blanco; if (!b || g.n <= 0) continue;
+    if (g.estado !== 'ruta' && g.estado !== 'atacando') { delete g.blanco; continue; }
+    const vivos = vivosDe(b), p = V3(g.pos);
+    if (!vivos.length) {
+      const clave = b.pais + b.k + b.lugar, c = caidos.get(clave) || { b, nom: g.objNom, pos: g.obj, vuelven: new Set() };
+      if (terminaBlanco(g)) c.vuelven.add(ICO[g.k].nom);
+      if (!rendido(b.pais) && !S.conquistas?.[b.pais]) caidos.set(clave, c);
+      continue;
+    }
+    const e = vivos.find(x => x.id === b.id) || cercano(vivos, p), c = CU[g.k], pe = V3(e.pos); b.id = e.id;
+    if (g.estado === 'atacando' ? angKm(p, pe) <= alcanceDe(g) : angKm(V3(g.obj), pe) <= Math.max(2, c.alcance_km * .15)) continue;
+    // Se ha movido (o toca el siguiente). Lo que está quieto en su base se sabe dónde está; lo demás hay que verlo
+    if (e.estado && e.estado !== 'base' && !(ve ??= miradas())(b.pais, pe)) {
+      if (g.estado === 'atacando') { aviso(`${ICO[g.k].nom} (${fmt(g.n)}) pierden de vista su blanco: ${g.objNom}`, 'malo', g.pos); terminaBlanco(g); pintaOrdenes(); }
+      continue;   // de camino, sigue hasta donde lo vio por última vez
+    }
+    // Por tierra y mar la ruta cuesta calcularla: una por paso y, para cada grupo, cada segundo y medio como mucho
+    const ya = performance.now(); if (medio(g.k) !== 'aire') { if (calculada || ya - (g._seg || -1e9) < 1500) continue; calculada = true; g._seg = ya; }
+    const r = rutaBlanco(g, e);
+    if (!r.ruta) { aviso(`${ICO[g.k].nom} (${fmt(g.n)}) dejan de perseguir a ${g.objNom}: ${r.motivo}`, 'malo', g.pos); terminaBlanco(g); pintaOrdenes(); continue; }
+    if (g.estado === 'atacando') { g.estado = 'ruta'; g.sale = t; }
+    g.ruta = r.ruta.map(q => [...q]); g.obj = [...e.pos]; b.lugar = sitioDe(b.pais, pe); g._cerca = null; g._sob = null; dirty = true;
+  }
+  for (const { b, nom, pos, vuelven } of caidos.values()) {
+    aviso(`Blanco destruido: ${nom} en ${b.lugar}${vuelven.size ? `. ${[...vuelven].join(', ')} vuelven a su base` : ''}`, 'bueno', { pos });
+    pintaOrdenes(); snap();
+  }
+}
+// Punto que se ataca al pulsar en (x, y): el de la ciudad o instalación que haya ahí, la ciudad principal si se pulsa el nombre de un
+// territorio pequeño (en el mapa mide unos pocos píxeles), o el punto tal cual. contra: el país al que pertenece
+const PEQUENO_KM2 = 6000;
+function objetivoEn(x, y) {
+  const uv = pickUV(x, y); if (!uv) return null;
+  const inf = infraAt(x, y), id = inf && ID_DE.get(inf.it), i = id && id[0] !== 'n' ? instInfo(id) : null;
+  if (i?.sob && i.sob !== S.jugador?.pais) return { p: toXYZ(i.u, i.v).normalize(), contra: i.sob, nom: `${i.nombre} (${SOB.get(i.sob)?.nombre || ''})` };
+  const l = etiquetaEn(x, y);
+  if (l && l.p.km2_tierra < PEQUENO_KM2) {
+    const c = ciudadDe(l.p.id), e = c || (idAt(...l.p.etiqueta).o === l.p.id && l.p.etiqueta);
+    if (e) return { p: toXYZ(e[0], e[1]).normalize(), contra: l.p.jug, nom: `${c ? c[2] : l.p.nombre} (${SOB.get(l.p.jug)?.nombre || ''})` };
+  }
+  return { p: toXYZ(...uv).normalize() };
+}
+// Capital (o mayor ciudad) de ese territorio, no de su soberano: el nombre «Gibraltar» lleva a Gibraltar, no a Londres
+const ciudadDe = terr => { const L = CIU.ciudades.filter(c => terrCiudad(c) === terr); return L.find(c => c[4]) || L[0]; };
+function atacaPunto(x, y) { const o = objetivoEn(x, y); if (o) { apuntando = 'atacar'; ordenar('objetivo', o.p, false, null, o); } }
+function atacaBlanco(b) { if (SEL.size) { apuntando = 'atacar'; ordenar('objetivo', null, false, b); } }
+// Pulsar un icono enemigo con unidades seleccionadas: van a por esa unidad. Si reúne varios tipos, primero se elige cuál
+function atacaEnemigo(en, x, y) {
+  if (!en || !SEL.size) return;
+  if (en.tipos) { apuntar(false); pintaOrdenes(); abrirEnemigo(en, x, y); } else atacaBlanco({ pais: en.pais, k: en.k, ids: en.ids });
+}
+// bl: { pais, k, ids } de la unidad enemiga que se ataca; sin él, se ataca el punto «extra» del mapa (sitio: { contra, nom } si ese
+// punto es una ciudad o instalación). El país que se ataca es el que nombra la confirmación, y queda en g.contra
+function ordenar(o, extra, conf, bl = null, sitio = null) {
   let L = sel(); if (!L.length) return;
+  const paisDe = p => bl ? bl.pais : sitio?.contra || byId.get(idAt(...toUV(p)).o)?.jug;
+  if (bl) {
+    const e = cercano(vivosDe(bl), V3(L[0].pos)), n = SOB.get(bl.pais)?.nombre;
+    const no = rendido(bl.pais) ? `${n} se ha rendido: sus tropas ya no combaten` : !e ? 'Ese blanco ya no existe' : S.diplo?.[bl.pais]?.estado === 'alianza' ? `${n} es tu aliado: rompe la alianza en Diplomacia antes de atacarlo` : '';
+    if (no) { aviso(no, 'malo'); BLANCO = null; apuntar(false); pintaOrdenes(); return; }
+    extra = V3(e.pos); apuntando = 'atacar';
+  }
   if (o === 'objetivo' && apuntando === 'atacar' && !conf && !L.every(g => ES_MISIL(g.k))) {   // atacar a un país en paz es declararle la guerra
-    const sob = byId.get(idAt(...toUV(extra)).o)?.jug;
+    const sob = paisDe(extra);
     if (sob && sob !== S.jugador.pais && SOB.has(sob) && !S.guerra?.[sob] && !S.conquistas?.[sob] && estadoDiplo(sob) !== 'alianza') {
       confirma(`Atacar a ${SOB.get(sob).nombre}`, `Estás en paz con ${esc(SOB.get(sob).nombre)}. Si atacas <b>entrarás en guerra</b>: empeorará tu relación con sus aliados, algunos podrían entrar en la guerra y otros te darán un ultimátum.`, 'Atacar')
-        .then(si => { if (si) ordenar(o, extra, true); else { apuntar(false); pintaOrdenes(); } });
+        .then(si => { if (si) ordenar(o, extra, true, bl, sitio); else { apuntar(false); pintaOrdenes(); } });
       return;
     }
   }
   if (o === 'objetivo' && apuntando === 'atacar' && L.some(g => ES_MISIL(g.k))) {   // los misiles se lanzan; el resto ataca
-    lanzar(L.filter(g => ES_MISIL(g.k)), extra); L = L.filter(g => !ES_MISIL(g.k));
+    lanzar(L.filter(g => ES_MISIL(g.k)), extra, false, bl, sitio); L = L.filter(g => !ES_MISIL(g.k));
     if (!L.length) { apuntar(false); pintaOrdenes(); return; }
   }
   if (o === 'objetivo' && apuntando === 'atacar') {
     const sinMun = L.filter(g => g.mun != null && g.mun < 1);
     if (sinMun.length) aviso(`${sinMun.length === 1 ? 'Un grupo no tiene' : sinMun.length + ' grupos no tienen'} munición: se quedan rearmándose`, 'malo');
     L = L.filter(g => CU[g.k].ataque > 0 && !(g.mun != null && g.mun < 1));
+    const inutil = bl ? [...new Set(L.filter(g => !eficaz(g.k, bl.k)).map(g => ICO[g.k].nom))] : [];
+    if (inutil.length) {
+      L = L.filter(g => eficaz(g.k, bl.k));
+      aviso(`${inutil.join(', ')} no pueden dañar a ${nomBlanco(bl)}${L.length ? ': se quedan donde están' : `. Sirven: ${quienPuede(bl.k)}`}`, 'malo');
+      if (!L.length) { apuntar(false); pintaOrdenes(); return; }
+    }
   }
   if (!L.length) { aviso('Ninguna de las unidades elegidas puede atacar', 'malo'); apuntar(false); pintaOrdenes(); return; }
-  if (o === 'objetivo') {
-    const p = extra, sob = byId.get(idAt(...toUV(p)).o)?.jug;
+  if (o === 'objetivo' && !bl) {
+    const p = extra, sob = paisDe(p);
     if (apuntando === 'atacar' && sob && sob === S.ejercito.pais && !enemigoCerca(p)) { aviso('En tu territorio solo puedes atacar tropas enemigas: no hay ninguna en ese punto', 'malo'); return; }
     if (apuntando === 'atacar' && sob && S.diplo?.[sob]?.estado === 'alianza') { aviso(`${SOB.get(sob).nombre} es tu aliado: rompe la alianza en Diplomacia antes de atacarlo`, 'malo'); return; }
   }
   // Las rutas se comprueban antes de dividir: un grupo sin ruta no se mueve ni se divide
-  const motivos = new Set(), rutas = new Map();
+  const motivos = new Set(), rutas = new Map(), metas = new Map(), vivos = bl && vivosDe(bl);   // metas: a cuál de los blancos va cada grupo
   const destino = o === 'objetivo' ? A3(extra) : null;
   // Mover a una de tus bases es trasladarse: pasa a ser la suya (el margen del clic depende del zoom)
   const tras = new Map(), margen = Math.max(6, Math.min(40, 220 / S.zoom));
   if (o === 'objetivo') L = L.filter(g => {
     if (apuntando !== 'atacar') { const c = masCercanas({ k: g.k, pos: destino })[0]; if (c && c[0] < margen) { const r = eligeBase(g, c[1]); if (r) { tras.set(g.id, r); return true; } } }
-    const r = rutaPara(g, destino);
+    const e = bl && cercano(vivos, V3(g.pos)), r = e ? rutaBlanco(g, e) : rutaPara(g, destino); if (e) metas.set(g.id, e);
     if (!r.ruta) { motivos.add(`${ICO[g.k].nom}: ${r.motivo}`); return false; }
     rutas.set(g.id, r.ruta); return true;
   });
@@ -3132,18 +3279,20 @@ function ordenar(o, extra, conf) {
   // Preparación antes de salir, salvo que el grupo ya estuviera en marcha (cambiar de destino no lo detiene)
   const enMarcha = new Set(L.filter(g => ['mov', 'ruta', 'regreso'].includes(g.estado) && !(g.sale > ahora())).map(g => g.id));
   const sale = g => { if (!enMarcha.has(g.id)) g.sale = ahora() + (CU[g.k].preparacion_h || 0) * 36e5; };
+  if (o === 'defensa' || o === 'oculto') for (const g of L) { delete g.blanco; delete g.contra; }
   if (o === 'defensa') for (const g of L) { g.estado = 'defensa'; g.radio = S.radioDef || 100; g.obj = null; }
   if (o === 'oculto') { const todos = L.every(g => g.estado === 'oculto'); for (const g of L) { g.estado = todos ? (enBase(g) ? 'base' : 'espera') : 'oculto'; g.obj = null; } }
   if (o === 'objetivo') {
-    const p = extra, nom = nombreLugar(p), ataque = apuntando === 'atacar';
+    const p = extra, nom = bl ? enBlanco(bl, p) : sitio?.nom || nombreLugar(p), ataque = apuntando === 'atacar';
     const salen = L;
-    for (const g of salen) { const tr = tras.get(g._orig ?? g.id) || tras.get(g.id); if (tr) { rumboABase(g, { b: tr.b, ruta: tr.ruta.map(p => [...p]) }, true, PREP(g)); continue; } g.ruta = rutaDe(g); g.estado = ataque ? 'ruta' : 'mov'; g.obj = A3(p); g.objNom = nom; g._cerca = null; g._sob = null; sale(g); }
+    for (const g of salen) { const tr = tras.get(g._orig ?? g.id) || tras.get(g.id); if (tr) { rumboABase(g, { b: tr.b, ruta: tr.ruta.map(p => [...p]) }, true, PREP(g)); continue; } g.ruta = rutaDe(g); g.estado = ataque ? 'ruta' : 'mov'; g.obj = A3(p); g.objNom = nom; g._cerca = null; g._sob = null; sale(g); if (ataque) g.contra = paisDe(p) || null; else delete g.contra;
+      const e = metas.get(g._orig ?? g.id); if (e) { g.obj = [...e.pos]; g.objNom = nomBlanco(bl); g.blanco = { pais: bl.pais, k: bl.k, ids: [...bl.ids], id: e.id, lugar: sitioDe(bl.pais, V3(e.pos)) }; } else delete g.blanco; }
     const u = salen.reduce((s, g) => s + g.n, 0);
     if (u) aviso(`${fmt(u)} ${u === 1 ? 'unidad sale' : 'unidades salen'} ${ataque ? 'a atacar' : 'hacia'} ${nom}${tras.size ? ` (nueva base: ${[...tras.values()][0].b.nombre})` : ''}`);
     apuntar(false);
   }
   for (const m of motivos) aviso(`Sin ruta · ${m}`, 'malo');
-  SEL = new Set(L.map(g => g.id)); CANT = 0;   // la selección pasa a ser lo que ha recibido la orden
+  SEL = new Set(L.map(g => g.id)); CANT = 0; BLANCO = null;   // la selección pasa a ser lo que ha recibido la orden
   pintaOrdenes(); dirty = true; snap();
 }
 ficha.addEventListener('click', e => {
@@ -3151,8 +3300,11 @@ ficha.addEventListener('click', e => {
   if (e.target.closest('[data-cancela]')) { apuntar(false); pintaOrdenes(); return; }
   const tp = e.target.closest('[data-tipo]');
   if (tp) { TIPO = tp.dataset.tipo || null; SEL = new Set(conjunto().filter(g => !TIPO || g.k === TIPO).map(g => g.id)); CANT = 0; apuntar(false); pintaOrdenes(); dirty = true; sonidoSel(); return; }
+  if (e.target.closest('[data-suelta]')) { BLANCO = null; pintaOrdenes(); dirty = true; return; }
   const vb = e.target.closest('[data-vb]'); if (vb) { volverABase(vb.dataset.vb); return; }
   const b = e.target.closest('[data-o]'); if (!b) return;
+  if (b.dataset.o === 'atacar' && BLANCO) return atacaBlanco(BLANCO);
+  if (BLANCO) { BLANCO = null; dirty = true; }
   if (b.dataset.o === 'base') { VOLVER = !VOLVER; pintaOrdenes(); return; }
   if (b.dataset.o === 'atacar' || b.dataset.o === 'mover') { apuntar(apuntando === b.dataset.o ? false : b.dataset.o); pintaOrdenes(); return; }
   ordenar(b.dataset.o);
@@ -3180,8 +3332,63 @@ function instalacionEn(cx, cy) {   // marca de daño o punto de aeropuerto, puer
   }
   const inf = infraAt(cx, cy); return inf ? ID_DE.get(inf.it) || null : null;
 }
+// Ficha de una unidad enemiga: qué es, dónde está y cuáles de las tuyas pueden atacarla, de la que antes llega a la que más
+// tarda. Nunca dice cuántas son (niebla de guerra). Al elegir una, queda seleccionada con el blanco puesto (BLANCO)
+let ENE = null;
+const fuerzasDe = en => en.tipos.some(t => t[2] !== en.pais) ? 'Fuerzas extranjeras' : `Fuerzas de ${SOB.get(en.pais)?.nombre || 'otro país'}`;
+const ESTADO_E = { mov: 'en marcha', combate: 'en combate', regreso: 'de vuelta a su base' };
+const quienPuede = kb => Object.keys(CU).filter(k => eficaz(k, kb) >= .2).map(k => minus(ICO[k].nom)).join(', ');
+function atacantes(b) {
+  const vivos = vivosDe(b), L = []; let calculos = 0;
+  if (!vivos.length) return L;
+  const cand = (S.ejercito?.g || []).filter(g => g.n > 0 && !(g.mun != null && g.mun < 1)).map(g => {
+    const c = CU[g.k], e = cercano(vivos, V3(g.pos)), km = angKm(V3(g.pos), V3(e.pos)), misil = c.misil && !c.misil.nuclear;   // los nucleares no se proponen: se eligen a mano
+    if (misil ? km > c.alcance_km || enViaje(g) : !eficaz(g.k, b.k)) return null;
+    return { g, e, km, misil, h: misil ? Math.max(VUELO_MIN_H, km / c.misil.vuelo_kmh) : Math.max(0, km - c.alcance_km * .8) / c.velocidad_kmh };
+  }).filter(Boolean).sort((a, b) => a.h - b.h);
+  for (const x of cand) {   // cinco como mucho y dos de cada tipo, para que no salgan solo aviones
+    if (L.length >= 5) break;
+    if (L.filter(y => y.g.k === x.g.k).length >= 2) continue;
+    if (!x.misil && medio(x.g.k) !== 'aire') {   // por tierra o por mar, solo si hay camino (con pocos cálculos: cuestan)
+      if (calculos++ >= 6) continue;
+      const r = rutaBlanco(x.g, x.e); if (!r.ruta) continue;
+      x.km = kmRuta(x.g.pos, r.ruta); x.h = Math.max(0, x.km - CU[x.g.k].alcance_km * .8) / CU[x.g.k].velocidad_kmh;
+    }
+    x.h += CU[x.g.k].preparacion_h || 0; L.push(x);
+  }
+  return L.sort((a, b) => a.h - b.h);
+}
+function pintaEnemigo() {
+  const { pais, k, ids, tipos, w } = ENE, n = SOB.get(pais)?.nombre || '', cab = (t, s) => `${CERRAR}<b class="if-t">${esc(t)}</b><span class="if-s">${esc(s)}</span>`;
+  if (tipos) {   // varios tipos (o países) en el mismo sitio: primero, cuál
+    if (instF._ene === ENE && !instF.hidden) return;
+    instF._ene = ENE;
+    instF.innerHTML = cab(fuerzasDe(ENE), nombreLugar(V3(w))) + `<p class="if-n">${SEL.size ? '¿A cuál atacan las unidades seleccionadas?' : 'Elige un blanco:'}</p>
+      <ul class="en-l">${tipos.map(([t, , p], i) => `<li><button data-ek="${i}"><img src="${ICO[t].ico}" alt=""><span><b>${esc(ICO[t].nom)}</b>${p !== pais || fuerzasDe(ENE) === 'Fuerzas extranjeras' ? `<i>${esc(SOB.get(p)?.nombre || '')}</i>` : ''}</span></button></li>`).join('')}</ul>
+      ${S.zoom < ZMAX * .95 ? '<div class="acc"><button class="sec" data-acerca>Acercar el mapa</button></div>' : ''}`;
+    instF.hidden = false; return;
+  }
+  const vivos = vivosDe({ pais, k, ids }), e = vivos[0];
+  if (!e && !rendido(pais)) return cerrarInst();   // destruida (o conquistado su país) con la ficha abierta
+  if (instF._ene === ENE && !instF.hidden) { const t = instF.querySelector('[data-est]'); if (t && e) t.textContent = ESTADO_E[e.estado] || 'en su base'; return; }   // refresco: sin tocar los botones
+  instF._ene = ENE;
+  if (rendido(pais)) instF.innerHTML = cab(`${ICO[k].nom} de ${n}`, 'Se ha rendido') + `<p class="if-n">Sus tropas ya no combaten. Al conquistar ${esc(n)}, las que quedan se unirán a tu ejército.</p>`;
+  else {
+    const ali = estadoDiplo(pais) === 'alianza', L = ali ? [] : atacantes({ pais, k, ids });
+    const hp = vivos.reduce((s, e) => s + e.hp, 0), hm = vivos.reduce((s, e) => s + (e.nMax || e.n) * CU[k].vida, 0), pc = salud(hp, hm);
+    instF.innerHTML = `${CERRAR}<b class="if-t">${esc(ICO[k].nom)} de ${esc(n)}</b><span class="if-s">${esc(sitioDe(pais, V3(e.pos)))} · <span data-est>${ESTADO_E[e.estado] || 'en su base'}</span></span>
+      ${pc < 99.5 ? barraSalud(hp, hm) : ''}
+      ${ali ? `<p class="if-n">${esc(n)} es tu aliado: rompe la alianza en Diplomacia antes de atacarlo.</p>`
+        : L.length ? `<p class="if-n">${S.guerra?.[pais] ? '' : `Estás en paz con ${esc(n)}. `}Pueden atacarla:</p>
+      <ul class="en-l">${L.map(x => `<li><button data-con="${x.g.id}"><img src="${ICO[x.g.k].ico}" alt=""><span><b>${esc(nomU(x.g.k, x.g.n))} · ${fmt(x.g.n)}</b><i>${esc(x.g.estado === 'base' ? x.g.lugar : ESTADO[x.g.estado](x.g).split(' · ')[0])}</i><i>a ${fmt(x.km)} km · ${x.h < .01 ? 'a tiro' : `llega en ${durJ(x.h)}`}${!x.misil && eficaz(x.g.k, k) < .2 ? ' · poco eficaz' : ''}</i></span></button></li>`).join('')}</ul>`
+        : `<p class="if-n">Ninguna de tus unidades puede llegar hasta ella con munición. Sirven: ${esc(quienPuede(k))}.</p>`}`;
+  }
+  instF.hidden = false;
+}
+function abrirEnemigo(en, cx, cy) { tip.style.display = 'none'; ENE = { ...en }; instF._ene = null; abrirInst('*', cx, cy); }
 function pintaInst() {
   if (!instId) { instF.hidden = true; return; }
+  if (instId === '*') return pintaEnemigo();
   if (instId[0] === 'b') {
     const b = S.bases?.find(b => b.id === instId); if (!b) return cerrarInst();
     const L = ejercito().g.filter(g => g.n > 0 && g.estado === 'base' && angKm(V3(g.base), V3(b.pos)) < 1);
@@ -3212,7 +3419,17 @@ function abrirInst(id, cx, cy) {
   instF.style.left = Math.max(14, Math.min(innerWidth - 274, cx + 14)) + 'px';
   instF.style.top = Math.max(70, Math.min(innerHeight - instF.offsetHeight - 14, cy + 14)) + 'px';
 }
-const cerrarInst = () => { instId = null; instF.hidden = true; };
+const cerrarInst = () => { instId = null; ENE = null; instF._ene = null; instF.hidden = true; };
+instF.addEventListener('click', e => {
+  if (e.target.closest('.cerrar') || !ENE) return;
+  const con = e.target.closest('[data-con]'), ek = e.target.closest('[data-ek]')?.dataset.ek, { pais, k, ids, tipos, w } = ENE;
+  if (con) {   // con esa unidad: queda seleccionada con el blanco puesto; falta decir cuántas van y «Atacar»
+    cerrarInst(); SEL = new Set([+con.dataset.con]); CANT = 0; TIPO = null; BLANCO = { pais, k, ids: [...ids] }; apuntar(false); pintaOrdenes(); dirty = true; sonidoSel();
+  } else if (ek) {
+    const [t, L, p] = tipos[+ek], b = { pais: p, k: t, ids: L };
+    if (SEL.size) { cerrarInst(); atacaBlanco(b); } else { ENE = { ...b, w }; instF._ene = null; pintaInst(); instF.style.top = Math.max(70, Math.min(innerHeight - instF.offsetHeight - 14, parseFloat(instF.style.top) || 70)) + 'px'; }
+  } else if (e.target.closest('[data-acerca]')) { cerrarInst(); abrePila({ w }); }
+});
 instF.addEventListener('click', e => { if (e.target.closest('.cerrar')) return cerrarInst(); const c = e.target.closest('[data-crear]'); if (c) { abreTienda(c.dataset.crear); cerrarInst(); } });
 
 function pintaFuerzas() {
@@ -3275,14 +3492,15 @@ function modoPartida(m) {
   PT.hidden = m === 'fin'; $('velo').hidden = m !== 'inicio';
   PT.className = 'box mov ' + m; colocar(PT);
   m === 'inicio' ? PT.setAttribute('aria-modal', 'true') : PT.removeAttribute('aria-modal');
-  $('ptit').textContent = m === 'mapa' ? 'Elige tu país' : 'Nueva partida';
+  const hay = pintaGuardada();
+  $('ptit').textContent = m === 'mapa' ? 'Elige tu país' : hay ? 'O empieza otra' : 'Nueva partida';
   document.body.classList.toggle('en-partida', m === 'fin' && !!S.jugador);
   $('yoBox').hidden = m !== 'fin' || !S.jugador;
   $('relojBox').hidden = m !== 'fin' || !TJ;
   $('opsBox').hidden = m !== 'fin' || !S.jugador;
   if (m !== 'fin') $('tienda').hidden = $('diplo').hidden = true;
   posPartida(); partidaSync();
-  if (m === 'inicio' && !$('pNom').value.trim()) setTimeout(() => $('pNom').focus(), 60);
+  if (m === 'inicio') { if (hay) setTimeout(() => PT.querySelector('[data-continuar]')?.focus({ preventScroll: true }), 60); else if (!$('pNom').value.trim()) setTimeout(() => $('pNom').focus(), 60); }
 }
 function partidaSync() {
   if (modo === 'fin') return;
@@ -3304,13 +3522,18 @@ function partidaSync() {
   $('pOk').disabled = !(n && nom);
   $('pOk').textContent = n ? `Jugar con ${n.nombre}` : 'Confirmar';
 }
-function confirmar() {
+function confirmar(conf) {
   const nom = $('pNom').value.trim().slice(0, 24); if (!nom || !SOB.has(S.sel)) return;
+  const g = partidaGuardada();
+  if (g?.S && conf !== true) {   // solo hay una partida guardada: empezar otra la sustituye
+    confirma('Empezar otra partida', `Se borrará tu partida guardada con <b>${esc(SOB.get(g.S.jugador.pais).nombre)}</b> (${esc(FECHA.format(g.S.tiempo.t))}). No se puede deshacer.`, 'Empezar').then(si => { if (si) confirmar(true); });
+    return;
+  }
   S.jugador = { nombre: nom, pais: S.sel };
   try { localStorage.setItem('gw.nombre', nom); } catch {}
   iniciarTiempo(null); S.vistos = []; S.enemigos = {}; S.danos = {}; S.ejercito = null; S.guerra = {}; S.conquistas = {}; S.milMax = {}; S.derrota = false; S.fondos = null; S.pedidos = []; S.sats = []; S.vistosPais = []; S.bases = []; S.ultimatos = []; S.vuelos = []; S.impactos = []; S.represalias = []; S.victoria = null; S.grupos = {}; DEST = {}; TI_BASE = null; $('reaccion').hidden = true; S.diplo = {}; S.diploSel = null;
   aplicaConquistas(); iniciarNiebla(); S.diploIni = false; iniciarDiplomacia();
-  pintaYo(); modoPartida('fin'); select(S.sel, true); dirty = true; LOG.length = 0; logNuevos = 0; pintaRegBtn();
+  pintaYo(); modoPartida('fin'); select(S.sel, true); dirty = true; LOG.length = 0; logNuevos = 0; pintaRegBtn(); tomaPartida();
   try { if (!localStorage.getItem('gw.tuto')) setTimeout(() => tutorial(true, 0), 1500); } catch {}
 }
 function pintaYo() {
@@ -3355,7 +3578,7 @@ function ritmo(k) { if (!TJ || Math.abs((TJ.k || K_T) - k) < K_T * 1e-4) return;
 function iniciarTiempo(d) {
   if (d) TJ = { ...d };
   else { const h = new Date(), t0 = Date.UTC(h.getFullYear(), h.getMonth(), h.getDate(), 8); TJ = { t: t0, inicio: t0, pausa: false }; }
-  TJ.k = KN();
+  TJ.k = KN(); tPrev = 0;
   tAncla = performance.now(); pintaReloj(true);
 }
 // El reloj solo lo para el jugador: ningún suceso del juego lo pausa, por grave que sea (Miguel). Excepción: la derrota, que acaba la partida
@@ -3608,8 +3831,8 @@ function terminaGuerra(pais) {
   delete S.guerra[pais];
   for (const g of S.ejercito?.g || []) {
     if (!(g.estado === 'atacando' || g.estado === 'ruta')) continue;
-    const sob = g._sob || (g.obj && byId.get(idAt(...toUV(V3(g.obj))).o)?.jug);
-    if (sob === pais) { g.estado = 'espera'; g.ruta = null; }
+    const sob = g.blanco?.pais || g.contra || g._sob || (g.obj && byId.get(idAt(...toUV(V3(g.obj))).o)?.jug);
+    if (sob === pais) sueltaBlanco(g);
   }
   if (BAT.pais === pais) BAT.pais = null;
   dirty = true;
@@ -3784,17 +4007,17 @@ $('diploBtn').onclick = () => { const el = $('diplo'); el.hidden = !el.hidden; i
 const TUTO = [
   ['Bienvenido, comandante', 'Diriges las fuerzas armadas de tu país en el mundo de diciembre de 2026. Gana conquistando países o reuniendo aliados; pierdes si tu país se rinde. Este recorrido dura un minuto.', null],
   ['Tus unidades', 'Los iconos con tu bandera son tuyos. <b>Clic</b> selecciona un grupo, <b>⇧ + clic</b> añade otro y <b>⇧ + arrastrar</b> dibuja un recuadro. Si un icono reúne varios tipos, se seleccionan todos y en el panel eliges con cuál te quedas. <b>Ctrl + 1…9</b> guarda la selección y <b>1…9</b> la recupera. En «Militar» tienes la lista de todos tus grupos.', 'milBtn'],
-  ['Órdenes', 'Con unidades seleccionadas, <b>clic derecho</b> en el mapa las mueve; si es una de tus bases, se trasladan allí. En el panel de órdenes: <b>Atacar</b> (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base.', null],
+  ['Órdenes', 'Con unidades seleccionadas, <b>clic derecho</b> en el mapa las mueve; si es una de tus bases, se trasladan allí. Para atacar a <b>una unidad enemiga</b> (un barco, unos tanques…), haz clic en ella: tus unidades la perseguirán hasta destruirla; si no tienes nada seleccionado, verás quién puede hacerlo. En el panel de órdenes: <b>Atacar</b> también vale para un punto del mapa (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base.', null],
   ['Tienda y economía', 'Tu presupuesto de defensa entra poco a poco en tus fondos y crece con tus centrales eléctricas y tus conquistas. En la tienda eliges qué comprar y <b>dónde se entrega</b>; lo que está en camino sale a la izquierda con su barra de progreso.', 'tiendaBtn'],
   ['Diplomacia', 'Habla con cualquier país: alianzas, paz o amenazas. Si atacas a alguien, <b>sus aliados reaccionan</b>: unos ofrecen mediar y otros te dan un ultimátum.', 'diploBtn'],
   ['El tiempo', '<b>Espacio</b> pausa el juego; el botón ×1 cambia la velocidad (×2, ×5). Nada más lo detiene: en las batallas y ante cualquier suceso <b>el tiempo sigue</b>.', 'relojBox'],
-  ['Registro y ayuda', 'La <b>campana</b> guarda todo lo que pasa; pulsa un suceso para ir a él. El botón <b>?</b> abre la ayuda y repite este recorrido. ¡Suerte!', 'regBtn'],
+  ['Registro y ayuda', 'La <b>campana</b> guarda todo lo que pasa; pulsa un suceso para ir a él. El botón <b>?</b> abre la ayuda y repite este recorrido. La partida <b>se guarda sola</b> en este navegador. ¡Suerte!', 'regBtn'],
 ];
 if (TACTIL) {   // en pantallas táctiles, los pasos que hablan de ratón y teclado cambian
   TUTO[1][1] = 'Los iconos con tu bandera son tuyos. <b>Toca</b> un grupo para seleccionarlo y <b>mantén pulsado</b> otro para añadirlo. Si un icono reúne varios tipos, se seleccionan todos y en el panel eliges con cuál te quedas. En «Militar» tienes la lista de todos tus grupos.';
-  TUTO[2][1] = 'Con unidades seleccionadas, <b>mantén pulsado el mapa</b> para moverlas allí; si es una de tus bases, se trasladan. En el panel de órdenes: <b>Atacar</b> (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base. <b>Tocar</b> cualquier cosa del mapa te dice qué es.';
+  TUTO[2][1] = 'Con unidades seleccionadas, <b>mantén pulsado el mapa</b> para moverlas allí; si es una de tus bases, se trasladan. Para atacar a <b>una unidad enemiga</b> (un barco, unos tanques…), tócala: la perseguirán hasta destruirla; si no tienes nada seleccionado, verás quién puede hacerlo. En el panel de órdenes: <b>Atacar</b> también vale para un punto del mapa (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base. <b>Tocar</b> cualquier cosa del mapa te dice qué es.';
   TUTO[5][1] = 'El botón de pausa para el juego y ×1 cambia la velocidad (×2, ×5). Nada más lo detiene: en las batallas y ante cualquier suceso el tiempo sigue, y el móvil vibra para avisarte.';
-  TUTO[6][1] = 'La <b>campana</b> guarda todo lo que pasa; toca un suceso para ir a él. Las ventanas se cierran con su ✕ o deslizándolas hacia abajo. En el menú <b>Mapa</b> tienes la ayuda (desde la que se repite este recorrido), la música y el sonido. Añade el juego a la pantalla de inicio para jugar a pantalla completa. ¡Suerte!';
+  TUTO[6][1] = 'La <b>campana</b> guarda todo lo que pasa; toca un suceso para ir a él. Las ventanas se cierran con su ✕ o deslizándolas hacia abajo. En el menú <b>Mapa</b> tienes la ayuda (desde la que se repite este recorrido), la música y el sonido. La partida <b>se guarda sola</b> en este navegador. Añade el juego a la pantalla de inicio para jugar a pantalla completa. ¡Suerte!';
 }
 let tutoPaso = 0;
 function tutorial(on = true, paso = 0) {
@@ -3809,18 +4032,19 @@ function pintaAyuda() {
   $('ayuda').innerHTML = `${CERRAR}<h2>Ayuda</h2>
     ${TACTIL ? `<h3>Gestos</h3><dl class="ay-t">
       <dt>Tocar</dt><dd>Selecciona un grupo, abre una instalación o un país (su nombre) y te dice qué hay en ese punto</dd><dt>Mantener pulsado un grupo</dt><dd>Lo añade o lo quita de la selección</dd><dt>Varios tipos</dt><dd>Los botones del panel de órdenes dejan solo uno (p. ej. las fragatas)</dd>
-      <dt>Mantener pulsado el mapa</dt><dd>Mueve lo seleccionado allí; sobre una base tuya, se traslada</dd><dt>Arrastrar</dt><dd>Gira el globo</dd><dt>Pellizcar</dt><dd>Acerca o aleja</dd>
+      <dt>Tocar una unidad enemiga</dt><dd>Con unidades seleccionadas, la atacan; sin ellas, muestra cuáles de las tuyas pueden hacerlo</dd><dt>Mantener pulsado el mapa</dt><dd>Mueve lo seleccionado allí; sobre una base tuya, se traslada</dd><dt>Arrastrar</dt><dd>Gira el globo</dd><dt>Pellizcar</dt><dd>Acerca o aleja</dd>
       <dt>Militar</dt><dd>Lista de tus grupos: tócalos para seleccionarlos y verlos</dd>
       <dt>Cerrar una ventana</dt><dd>Su ✕, deslizarla hacia abajo desde arriba o «Atrás». En el móvil se ve una ventana cada vez: al cerrarla vuelve la que había debajo</dd>
       <dt>Barra de batalla</dt><dd>Tócala para ver el detalle y las bajas; «Ver» centra el combate</dd></dl>
-      <p class="note">Para jugar a pantalla completa, añade el juego a la pantalla de inicio (en iPhone: Compartir → Añadir a pantalla de inicio).</p>` : `<h3>Ratón y teclado</h3><dl class="ay-t">
+      <p class="note">Para jugar a pantalla completa, añade el juego a la pantalla de inicio (en iPhone: Compartir → Añadir a pantalla de inicio). Esa versión guarda su propia partida, aparte de la de Safari.</p>` : `<h3>Ratón y teclado</h3><dl class="ay-t">
       <dt>Clic</dt><dd>Selecciona unidades, instalaciones o un país (pulsando su nombre)</dd><dt>⇧ + clic</dt><dd>Añade o quita grupos de la selección</dd>
-      <dt>⇧ + arrastrar</dt><dd>Selecciona con un recuadro</dd><dt>Varios tipos</dt><dd>Los botones del panel de órdenes dejan solo uno (p. ej. las fragatas)</dd><dt>Clic derecho</dt><dd>Mueve lo seleccionado; sobre una base tuya, se traslada allí</dd>
+      <dt>⇧ + arrastrar</dt><dd>Selecciona con un recuadro</dd><dt>Varios tipos</dt><dd>Los botones del panel de órdenes dejan solo uno (p. ej. las fragatas)</dd><dt>Clic en un enemigo</dt><dd>Con unidades seleccionadas, atacan a esa unidad; sin ellas, muestra cuáles de las tuyas pueden hacerlo</dd><dt>Clic derecho</dt><dd>Mueve lo seleccionado; sobre un enemigo, lo ataca; sobre una base tuya, se traslada allí</dd>
       <dt>Ctrl + 1…9</dt><dd>Guarda la selección como grupo</dd><dt>1…9</dt><dd>Recupera ese grupo (dos veces: lo centra en el mapa)</dd>
       <dt>Espacio</dt><dd>Pausa o reanuda</dd><dt>Esc</dt><dd>Cierra lo último abierto o cancela la orden</dd><dt>+ / − y flechas</dt><dd>Zoom y desplazamiento</dd></dl>`}
     <h3>Cómo se juega</h3><ul class="ay-l">
       <li><b>Objetivos</b>: victoria militar (conquista países) o diplomática (reúne aliados); los tienes en la ficha de tu país.</li>
-      <li><b>Combate</b>: cada unidad tiene vida, ataque, alcance y munición; las batallas van en tiempo real, como el resto del juego (con ×2 o ×5 van más deprisa).</li>
+      <li><b>Combate</b>: cada unidad tiene vida, ataque, alcance y munición; las batallas van en tiempo real, como el resto del juego (con ×2 o ×5 van más deprisa). Si atacas un punto del mapa, tus unidades disparan a todo lo que tienen a tiro; si atacas a una unidad concreta, van a por ella, la persiguen y solo le disparan a ella.</li>
+      <li><b>Partida guardada</b>: se guarda sola en este navegador; al volver, pulsa «Continuar partida» y sigue donde la dejaste (el tiempo no corre mientras no juegas). Hay una sola: empezar otra la sustituye, y se pierde si borras los datos del navegador.</li>
       <li><b>Soberanía</b>: un país se rinde al perder el 85 % de sus fuerzas e instalaciones; entonces puedes conquistarlo.</li>
       <li><b>Niebla de guerra</b>: solo ves lo que alcanzan tus unidades y tus satélites; nunca las cifras militares ajenas.</li>
       <li><b>Enemigos</b>: los países en guerra contigo contraatacan por su cuenta, y los nucleares pueden responder con sus armas.</li></ul>
@@ -4072,18 +4296,83 @@ addEventListener('unhandledrejection', e => errorInterno(e.reason?.message || e.
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); try { aviso('El dispositivo se ha quedado sin memoria gráfica: recuperando el mapa…', 'malo'); } catch {} });
 canvas.addEventListener('webglcontextrestored', () => { dirty = true; try { aviso('Mapa recuperado', 'bueno'); } catch {} });
 
-// ---------- Estado conservado entre versiones ----------
-function snap() { window.claude?.hot?.snapshot?.(() => ({ ...S, tiempo: TJ && { ...TJ, t: ahora() } })); }
-function start(d) {
-  Object.assign(S, d || {}); if (typeof S.sel !== 'string') S.sel = 0;
+// ---------- Partida guardada y estado conservado entre versiones ----------
+// Una sola partida, automática y en este navegador (localStorage, «gw.partida»): se guarda cada GUARDA_MS mientras se juega,
+// justo después de cada orden o suceso (snap) y al salir de la página. Va el estado S entero salvo lo temporal (las claves que
+// empiezan por «_»: cachés y referencias de la batalla) y con la fecha del último paso de la simulación: mientras no se juega,
+// el tiempo no corre. FORMATO: súbelo si un cambio hace incompatibles las partidas anteriores (p. ej. si cambia el orden de
+// ciudades, aeropuertos, puertos o centrales, porque su id es la posición en la lista)
+const FORMATO = 1, GUARDA_MS = 10000, SESION = Math.random().toString(36).slice(2);
+let guardaT = 0, guardaOK = false, guardaLlena = false;
+const lee = k => { try { return localStorage.getItem(k); } catch { return null; } };
+function guarda() {
+  clearTimeout(guardaT); guardaT = 0;
+  if (!guardaOK || modo !== 'fin' || !S.jugador || !TJ || S.derrota) return;
+  const s = lee('gw.partida.s');   // qué pestaña tiene la partida: si la has seguido en otra, esta no debe pisarla
+  if (s && s !== SESION) { guardaOK = false; aviso('Has seguido la partida en otra pestaña: en esta ya no se guarda', 'malo'); return; }
+  const p = { v: FORMATO, app: V, guardada: Date.now(), sob: soberania(S.jugador.pais), S: { ...S, tiempo: { ...TJ, t: tPrev || ahora(), pausa: TJ.pausa && !congelado } }, log: LOG.slice(0, 100) };
+  try { localStorage.setItem('gw.partida', JSON.stringify(p, (k, v) => k[0] === '_' ? undefined : v)); guardaLlena = false; }
+  catch { if (!guardaLlena) { guardaLlena = true; aviso('No se ha podido guardar la partida: el navegador no tiene espacio', 'malo'); } }
+}
+function tomaPartida() {   // esta pestaña pasa a ser la dueña de la partida guardada
+  try { localStorage.setItem('gw.partida.s', SESION); guardaOK = true; guarda(); }
+  catch { guardaOK = false; if (!window.claude) aviso('Este navegador no deja guardar la partida: se perderá al cerrar la página', 'malo'); }
+}
+function borraPartida() { try { localStorage.removeItem('gw.partida'); } catch {} }
+// La partida guardada; null si no hay y { mala: true } si está dañada o es de un formato anterior
+function partidaGuardada() {
+  const j = lee('gw.partida'); if (!j) return null;
+  try {
+    const p = JSON.parse(j), s = p.S;
+    return p.v === FORMATO && SOB.has(s.jugador.pais) && s.tiempo.t > 0 && s.ejercito.g.every(g => CU[g.k]) ? p : { mala: true };
+  } catch { return { mala: true }; }
+}
+const HACE = new Intl.RelativeTimeFormat('es-ES', { numeric: 'auto' });
+const hace = ms => { const m = Math.round(ms / 6e4); return m < 1 ? 'ahora mismo' : m < 60 ? HACE.format(-m, 'minute') : m < 1440 ? HACE.format(-Math.round(m / 60), 'hour') : HACE.format(-Math.round(m / 1440), 'day'); };
+function pintaGuardada() {   // tarjeta «Continuar partida» del popup de inicio; devuelve si hay una partida que continuar
+  const el = $('pGuar'), p = modo === 'fin' ? null : partidaGuardada(); el.hidden = !p; if (!p) return false;
+  if (p.mala) { el.innerHTML = '<p class="note">Hay una partida guardada, pero es de una versión anterior del juego o está dañada y no se puede continuar.</p>'; return false; }
+  const { jugador: j, tiempo: t } = p.S;
+  el.innerHTML = `<div class="pguar"><span class="rd-fl">${bandera(j.pais)}</span><div><b>${esc(SOB.get(j.pais).nombre)}</b><span>Comandante ${esc(j.nombre)}</span>
+    <span>${esc(FECHA.format(t.t))} · día ${fmt(diaDe(t.t) - diaDe(t.inicio) + 1)}</span><span>Soberanía ${fmt(Math.floor(p.sob * 100))} %</span><span>Guardada ${hace(Date.now() - p.guardada)}</span></div></div>
+    <button class="pri" data-continuar>Continuar partida</button>`;
+  return true;
+}
+function continuar() {
+  const p = partidaGuardada(); if (!p?.S) return modoPartida('inicio');
+  try {
+    for (const k of Object.keys(S)) if (!(k in p.S)) delete S[k];
+    Object.assign(S, p.S); for (const G of Object.values(S.guerra || {})) G.ult ??= -Infinity;   // JSON no tiene infinitos
+    parar(); SEL.clear(); CANT = 0; DEST = {}; TI_BASE = null; $('reaccion').hidden = $('rendicion').hidden = true;
+    LOG.length = 0; LOG.push(...(p.log || [])); logNuevos = 0; pintaRegBtn();
+    aplicaEstado(); pintaOrdenes(); tomaPartida();
+  } catch (e) {   // la copia guardada no se toca: se puede volver a intentar al recargar
+    S.jugador = null; TJ = null; modoPartida('inicio'); errorInterno(e.message);
+    $('pAviso').textContent = 'No se ha podido recuperar la partida. Recarga la página para volver a intentarlo.';
+  }
+}
+PT.addEventListener('click', e => { if (e.target.closest('[data-continuar]')) continuar(); });
+setInterval(guarda, GUARDA_MS);
+document.addEventListener('visibilitychange', () => { if (document.hidden) guarda(); });
+addEventListener('pagehide', guarda);
+function snap() {
+  window.claude?.hot?.snapshot?.(() => ({ ...S, tiempo: TJ && { ...TJ, t: ahora() } }));
+  guardaT ||= setTimeout(guarda, 800);
+}
+// Pone los controles, el mapa y la partida según S (al arrancar y al continuar una partida guardada)
+function aplicaEstado() {
+  if (typeof S.sel !== 'string') S.sel = 0;
   $('cUrb').checked = S.urb; $('cInd').checked = S.ind; $('cRoads').checked = S.roads; $('cEn').checked = !!S.energy; $('cRiv').checked = S.riv; $('cAir').checked = S.air; $('cPort').checked = S.port; $('cSky').checked = S.skyOn; $('cLab').checked = S.labels; $('cCity').checked = !!S.cities;
   acomoda(); setView(S.view); syncLayers(); resize(); select(S.sel, false);
-  $('load').remove();
   // La partida empieza pidiendo nombre y país, salvo que ya haya una en curso (recarga del artefacto)
   if (!SOB.has(S.jugador?.pais)) S.jugador = null;
   if (S.conquistas && Object.keys(S.conquistas).length) aplicaConquistas();
-  if (S.jugador && S.tiempo) { iniciarTiempo(S.tiempo); iniciarNiebla(); iniciarDiplomacia(); } // el reloj y lo descubierto siguen donde estaban al recargar el artefacto
+  for (const p in S.enemigos || {}) guarnicion(p);   // partidas de antes de numerar las guarniciones
+  if (S.jugador && S.tiempo) { iniciarTiempo(S.tiempo); iniciarNiebla(); iniciarDiplomacia(); } // el reloj y lo descubierto siguen donde estaban
   pintaYo(); pintaNuevos(); pintaVel(); pintaMusica(); pintaFoco(); $('cSon').checked = S.sonido !== false; modoPartida(S.jugador ? 'fin' : 'inicio');
+}
+function start(d) {
+  Object.assign(S, d || {}); aplicaEstado(); $('load').remove(); if (S.jugador) tomaPartida();
   let last = 0;
   renderer.setAnimationLoop(now => {
     if (anim) anim(now); inercia(now); tickEjercito(); subeNiebla(now); pintaBatalla(now); pintaEfectos(now); pintaSatelites(); pintaVuelos();
