@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=98';
+const V = 'v=99';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -705,6 +705,8 @@ const ACTIVOS = [
     ['nuclear_medio', 'Misiles nucleares de medio alcance (150 kt)', MI + 'nuclear_medio.svg'],
     ['cabezas_nucleares', 'Misiles nucleares intercontinentales (300 kt)', MI + 'cabezas_nucleares.svg'],
     ['termonuclear', 'Misiles termonucleares (1 Mt)', MI + 'termonuclear.svg']]],
+  ['Defensa antiaérea', [
+    ['baterias_antiaereas', 'Baterías de misiles antiaéreos', MI + 'baterias_antiaereas.svg']]],
 ];
 const activo = (n, k) => k === 'espias' ? espias(n) : (n[k] || 0) + (k === 'satelites_militares' && esMio(n.id) ? S.sats?.length || 0 : 0);
 const esMio = id => !!S.jugador && S.jugador.pais === id;
@@ -748,6 +750,7 @@ function militarPanel(n) {
     ${cif('Submarinos', vivo('submarinos_nucleares', 'submarinos_convencionales'))}
     ${cif('Misiles nucleares', vivo('nuclear_tactico', 'nuclear_medio', 'cabezas_nucleares', 'termonuclear'))}
     ${cif('Misiles convencionales', vivo('srbm', 'srbm_racimo', 'mrbm', 'irbm'))}
+    ${cif('Baterías antiaéreas', vivo('baterias_antiaereas'))}
     ${num('Satélites militares', activo(n, 'satelites_militares') || null)}
     ${row('Índice de poder provisional', pw + '/100')}
   </dl>
@@ -1101,7 +1104,7 @@ const DESPLIEGA = {
   aire: ['aviones_combate', 'helicopteros_ataque'],
   mar: ['portaaviones', 'cruceros', 'destructores', 'fragatas', 'corbetas', 'buques_anfibios', 'submarinos_nucleares', 'submarinos_convencionales'],
   personal: ['efectivos_activos', 'reservistas', 'paramilitares', 'espias'],
-  misiles: ['srbm', 'srbm_racimo', 'mrbm', 'irbm', 'nuclear_tactico', 'nuclear_medio', 'cabezas_nucleares', 'termonuclear'],
+  misiles: ['baterias_antiaereas', 'srbm', 'srbm_racimo', 'mrbm', 'irbm', 'nuclear_tactico', 'nuclear_medio', 'cabezas_nucleares', 'termonuclear'],
 };
 // Personal: repartido por todo el país en proporción al peso de cada sitio (capital ×3, bases militares ×2,
 // grandes ciudades y puertos ×1,5, resto ×1). max = sitios como mucho; min = personas mínimas por sitio
@@ -1230,8 +1233,9 @@ const angKm = (a, b) => Math.atan2(_cruz.crossVectors(a, b).length(), a.dot(b)) 
 // Mar: rejilla de 1024 × 512 celdas (~40 km) sacada de la textura de ids (zona ≠ tierra), con los canales y estrechos
 // que esa resolución cerraría abiertos a mano. Lo que vuela va en línea recta.
 const GIRA = new Set(['tanques', 'aviones_combate', 'helicopteros_ataque', 'portaaviones', 'cruceros', 'destructores', 'fragatas', 'corbetas', 'buques_anfibios', 'submarinos_nucleares', 'submarinos_convencionales']);
-const POR_CARRETERA = new Set(['tanques', 'efectivos_activos', 'reservistas', 'paramilitares', 'espias', 'srbm', 'srbm_racimo', 'mrbm', 'irbm', 'nuclear_tactico', 'nuclear_medio', 'cabezas_nucleares', 'termonuclear']);
+const POR_CARRETERA = new Set(['tanques', 'baterias_antiaereas', 'efectivos_activos', 'reservistas', 'paramilitares', 'espias', 'srbm', 'srbm_racimo', 'mrbm', 'irbm', 'nuclear_tactico', 'nuclear_medio', 'cabezas_nucleares', 'termonuclear']);
 const ES_MISIL = k => !!CU[k]?.misil;
+const ES_AA = k => !!CU[k]?.antimisil;   // baterías antiaéreas: defienden desde su sitio, siempre con su propio alcance (no patrullan)
 const medio = k => POR_CARRETERA.has(k) ? 'tierra' : ['mar', 'sub'].includes(CU[k].clase) ? 'mar' : 'aire';
 const uvVec = (u, v) => { const ph = u * Math.PI * 2, th = v * Math.PI, s = Math.sin(th); return [-Math.cos(ph) * s, Math.cos(th), Math.sin(ph) * s]; };
 const angA = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
@@ -1726,7 +1730,7 @@ let AC = null; const sfxT = {};
 addEventListener('pointerdown', () => { if (!AC && window.AudioContext) AC = new AudioContext(); else AC?.resume?.(); }, { capture: true });
 // Aviso visual de cada sonido: un cartel arriba (icono, qué pasa y, si tiene lugar, «Ver») y un destello del color del
 // suceso en el borde de la pantalla. Sale aunque el sonido esté apagado: así siempre se sabe qué ha pasado
-const SEN = { alarma: ['⚠️', '#ff453a'], nuclear: ['☢️', '#ffd60a'], diplo: ['✉️', '#0a84ff'], entrega: ['📦', '#30d158'], combate: ['💥', '#ff9f0a'], victoria: ['🏆', '#ffd60a'] };
+const SEN = { alarma: ['⚠️', '#ff453a'], nuclear: ['☢️', '#ffd60a'], diplo: ['✉️', '#0a84ff'], entrega: ['📦', '#30d158'], defensa: ['🛡️', '#30d158'], combate: ['💥', '#ff9f0a'], victoria: ['🏆', '#ffd60a'] };
 function senal(tipo, txt, donde) {
   const [ic, col] = SEN[tipo] || SEN.alarma, el = $('senal'), f = $('destello');
   el.style.setProperty('--c', col); f.style.setProperty('--c', col);
@@ -2367,7 +2371,7 @@ function batalla(atac, dias, E) {
     // Gasta munición por los disparos hechos (si no había blancos, no dispara); sin munición, vuelve a rearmarse
     if (g.mun != null) {
       g.mun = Math.max(0, g.mun - (tiros0 - Math.max(0, dano) / c.ataque));
-      if (g.mun < .5) { g.mun = 0; rumboABase(g, eligeBase(g, g.vuelta || S.vuelta || 'origen') || { b: { pos: casa(g).pos, nombre: casa(g).lugar }, ruta: [[...casa(g).pos]] }, false, ahora() + 36e5); aviso(`${ICO[g.k].nom} (${fmt(g.n)}) sin munición: vuelven a ${g.lugar} para rearmarse`); }
+      if (g.mun < .5) sinMunicion(g);
     }
   }
   for (const [pais, p] of atacados) refuerzos(pais, p, atac);
@@ -2383,6 +2387,12 @@ function batalla(atac, dias, E) {
     if (g.mun != null && antes) g.mun = Math.min(g.mun, g.mun * g.n / antes);
     if (g.n < antes) { perdidas.set(g.k, (perdidas.get(g.k) || 0) + antes - g.n); anotaBaja(propio, g.k, antes - g.n); dirty = true; }
   }
+}
+
+// Grupo que se queda sin munición: vuelve a su base a rearmarse (si ya está en ella, se queda)
+function sinMunicion(g) {
+  g.mun = 0; rumboABase(g, eligeBase(g, g.vuelta || S.vuelta || 'origen') || { b: { pos: casa(g).pos, nombre: casa(g).lugar }, ruta: [[...casa(g).pos]] }, false, ahora() + 36e5);
+  aviso(`${ICO[g.k].nom} (${fmt(g.n)}) sin munición: ${g.estado === 'base' ? `se rearman en ${g.lugar}` : `vuelven a ${g.lugar} para rearmarse`}`);
 }
 
 // --- Modo batalla: barra de batalla y efectos visuales ---
@@ -2420,11 +2430,12 @@ const BAJA = {  // [singular, plural, femenino]
   portaaviones: ['portaaviones', 'portaaviones'], cruceros: ['crucero', 'cruceros'], destructores: ['destructor', 'destructores'],
   fragatas: ['fragata', 'fragatas', 1], corbetas: ['corbeta', 'corbetas', 1], buques_anfibios: ['buque anfibio', 'buques anfibios'],
   submarinos_nucleares: ['submarino nuclear', 'submarinos nucleares'], submarinos_convencionales: ['submarino convencional', 'submarinos convencionales'],
+  baterias_antiaereas: ['batería antiaérea', 'baterías antiaéreas', 1],
 };
 const bandera = pais => { const c = SOB.get(pais)?.iso2; return /^[A-Z]{2}$/i.test(c || '') ? String.fromCodePoint(...[...c.toUpperCase()].map(x => 0x1F1A5 + x.charCodeAt(0))) : '🏳️'; };
 function textoBaja(k, n) {
   const [s1, sn, fem] = BAJA[k] || [SING[k]?.toLowerCase() || k, ICO[k]?.nom.toLowerCase() || k], cl = CU[k].clase;
-  const v = cl === 'blindado' ? 'destruid' : cl === 'mar' || cl === 'sub' ? 'hundid' : 'caíd';
+  const v = cl === 'blindado' || (cl === 'tierra' && MECANICO(k)) ? 'destruid' : cl === 'mar' || cl === 'sub' ? 'hundid' : 'caíd';
   return `${fmt(n)} ${n === 1 ? s1 : sn} ${v}${fem ? 'a' : 'o'}${n === 1 ? '' : 's'}${v === 'caíd' ? ' en combate' : ''}`;
 }
 const bajasPend = new Map(); let bajasT = 0;
@@ -2489,7 +2500,7 @@ MOVIL.addEventListener('change', formaBatalla);
 // Proyectiles (misiles, bombas, proyectiles, torpedos, trazadoras) y explosiones sobre el globo
 const FX = [], fxEl = $('efectos'), EF = 'iconos/efectos/';
 function icoDisparo(c, clase) {
-  if (!c) return EF + '15_misil_tierra_aire.svg';                           // defensa antiaérea de una base
+  if (!c || c.antimisil) return EF + '15_misil_tierra_aire.svg';            // defensa antiaérea de una base o batería
   if (c.clase === 'aire') return clase === 'aire' ? EF + '14_misil_aire_aire.svg' : EF + '22_bomba_guiada_laser.svg';
   if (c.clase === 'mar') return clase === 'aire' ? EF + '15_misil_tierra_aire.svg' : clase === 'mar' ? EF + '16_misil_antibuque.svg' : EF + '12_misil_crucero.svg';
   if (c.clase === 'sub') return clase === 'inst' ? EF + '12_misil_crucero.svg' : EF + '25_torpedo.svg';
@@ -2506,25 +2517,33 @@ function disparo(de, a, c, clase, inst) {
   fxEl.appendChild(el);
   FX.push({ el, p0, p1, t0: performance.now(), dur: src ? 900 + Math.random() * 700 : 350 + Math.random() * 250, gordo: inst || clase === 'mar' });
 }
-function explosion(p, gordo) {
+function explosion(p, gordo, h = null) {   // h: en el aire, a esa altura (interceptación de un misil)
   if (gordo) { const fuera = fueraDeVista(p.x !== undefined ? A3(p) : p), ya = performance.now(); sfx('explosion', fuera && ya - senalComb > 12000 && S.jugador ? (senalComb = ya, { tipo: 'combate', txt: 'Combate fuera de la vista', donde: { pos: p.x !== undefined ? A3(p) : p } }) : null); }
-  const el = document.createElement('div'); el.className = 'fx-e' + (gordo ? ' g' : '');
-  const src = gordo ? (Math.random() < .5 ? '32_bola_fuego_mediana' : '33_bola_fuego_grande') : '31_impacto_pequeno';
-  el.innerHTML = `<img src="${EF + src}.svg" alt="">`; fxEl.appendChild(el);
-  FX.push({ el, p0: p, p1: p, t0: performance.now(), dur: 1100, exp: true });
+  const el = document.createElement('div'); el.className = 'fx-e' + (gordo ? ' g' : h !== null ? ' aa' : '');
+  const src = h !== null ? '61_intercepcion_misil' : gordo ? (Math.random() < .5 ? '32_bola_fuego_mediana' : '33_bola_fuego_grande') : '31_impacto_pequeno';
+  el.innerHTML = `<img src="${EF + src}.svg" alt="">`; el.style.display = 'none'; fxEl.appendChild(el);   // oculta hasta que pintaEfectos la coloque
+  FX.push({ el, p0: p, p1: p, h: h || 0, t0: performance.now(), dur: h !== null ? 1800 : 1100, exp: true });
+}
+// Interceptor de una batería hacia un misil enemigo: sube hasta la altura del misil (h, sobre el suelo) y llega en ms reales
+function interceptor(de, a, h, ms, retraso) {
+  if (FX.length > 60) return;
+  const el = document.createElement('div'); el.className = 'fx-p'; el.style.display = 'none'; el.innerHTML = `<img src="${EF}15_misil_tierra_aire.svg" alt="">`; fxEl.appendChild(el);
+  FX.push({ el, p0: V3(de).normalize(), p1: a.clone(), h, t0: performance.now() + retraso, dur: Math.max(200, ms - retraso), mudo: true });
 }
 function pintaEfectos(now) {
   if (!FX.length) return;
   const cam = camera.position.clone().normalize(), W = innerWidth, H = innerHeight;
   for (let i = FX.length - 1; i >= 0; i--) {
     const f = FX[i], k = (now - f.t0) / f.dur;
-    if (k >= 1) { f.el.remove(); FX.splice(i, 1); if (!f.exp) explosion(f.p1, f.gordo); continue; }
+    if (k < 0 && f.mudo) continue;   // interceptor que aún no ha salido (el resto se coloca ya, aunque el fotograma vaya un poco por detrás)
+    if (k >= 1) { f.el.remove(); FX.splice(i, 1); if (!f.exp && !f.mudo) explosion(f.p1, f.gordo); continue; }
+    const alto = q => R + .35 + (f.h || 0) * (f.exp ? 1 : q);
     const ang = f.p0.angleTo(f.p1), eje = f.p0.clone().cross(f.p1).normalize();
     const p = ang > 1e-6 ? f.p0.clone().applyAxisAngle(eje, ang * k) : f.p0.clone();
     if (p.dot(cam) < .15) { f.el.style.display = 'none'; continue; }
-    const v = p.clone().multiplyScalar(R + .35).project(camera), x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
+    const v = p.clone().multiplyScalar(alto(k)).project(camera), x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
     let rot = 0;
-    if (!f.exp) { const q = (ang > 1e-6 ? f.p0.clone().applyAxisAngle(eje, ang * Math.min(1, k + .02)) : p.clone()).multiplyScalar(R + .35).project(camera); rot = Math.atan2((1 - q.y) / 2 * H - y, (q.x + 1) / 2 * W - x) * 180 / Math.PI + 90; }
+    if (!f.exp) { const q = (ang > 1e-6 ? f.p0.clone().applyAxisAngle(eje, ang * Math.min(1, k + .02)) : p.clone()).multiplyScalar(alto(Math.min(1, k + .02))).project(camera); rot = Math.atan2((1 - q.y) / 2 * H - y, (q.x + 1) / 2 * W - x) * 180 / Math.PI + 90; }
     f.el.style.display = ''; f.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${rot}deg)`;
     if (f.exp) f.el.style.opacity = k < .75 ? 1 : (1 - k) / .25;
   }
@@ -2577,8 +2596,41 @@ function lanzar(L, p, conf, bl = null, sitio = null) {   // bl: contra una unida
 const VUELO_MIN_H = .3;   // ningún vuelo dura menos de 0,3 h de juego (~7 s reales): que se vea el recorrido
 function tickVuelos(t) {
   if (!S.vuelos?.length) return;
+  defiendeCielo(t);
   const ya = S.vuelos.filter(v => v.llega <= t); if (!ya.length) return;
   S.vuelos = S.vuelos.filter(v => v.llega > t); for (const v of ya) impacto(v); snap();
+}
+// --- Defensa antiaérea contra misiles ---
+// Tus baterías que están a menos de su alcance del punto de impacto disparan al misil enemigo en su tramo final, de la más
+// cercana a la más lejana y hasta derribarlo: cada una, por_misil interceptores como mucho por misil (combate.json, «antimisil»).
+// Cada interceptor gasta munición y acierta con la probabilidad de ese tipo de misil. AA_AVISTA_H horas antes del impacto salen
+// los interceptores (v.caen: cuántos misiles caerán; v.tiros: cuántos interceptores se gastan) y AA_CORTA_H antes, lo alcanzan
+const AA_AVISTA_H = .08, AA_CORTA_H = .015;   // ~2 s y ~0,4 s reales a velocidad normal
+function defiendeCielo(t) {
+  for (const v of S.vuelos) {
+    if (!v.enemigo || v.visto === 2 || t < v.llega - AA_AVISTA_H * 36e5) continue;
+    const corta = v.llega - AA_CORTA_H * 36e5, F = arcoVuelo(v), q = Math.min(1, (corta - v.sale) / (v.llega - v.sale)), sitio = F.en(q), h = F.alto(q) - R - .35;
+    if (!v.visto) {
+      v.visto = 1; v.caen = v.tiros = 0;
+      const p = V3(v.a), bat = ejercito().g.filter(g => ES_AA(g.k) && g.n > 0 && !enViaje(g) && g.mun >= 1).map(g => [angKm(V3(g.pos), p), g]).filter(([d, g]) => d <= CU[g.k].alcance_km).sort((a, b) => a[0] - b[0]);
+      for (let i = 0; i < v.n; i++) busca: for (const [, g] of bat) {
+        const A = CU[g.k].antimisil;
+        for (let c = Math.min(Math.floor(g.mun), g.n * A.por_misil); c > 0; c--) {
+          g.mun--; if (t < corta) interceptor(g.pos, sitio, h, (corta - t) / (TJ.k || K_T), Math.min(8, v.tiros) * 110);
+          v.tiros++; if (Math.random() < (A.acierto[v.k] || 0)) { v.caen++; break busca; }
+        }
+      }
+      if (v.tiros) sfx('disparo');
+      for (const [, g] of bat) if (g.mun < .5) sinMunicion(g);
+    }
+    if (t < corta) continue;
+    v.visto = 2; if (!v.tiros) continue;
+    const nuc = CU[v.k].misil.nuclear, uno = v.n === 1, de = SOB.get(v.enemigo).nombre, con = `${v.tiros} ${v.tiros === 1 ? 'interceptor' : 'interceptores'}`, donde = { pos: A3(sitio) };
+    if (!v.caen) { aviso(`La defensa antiaérea no logra derribar ${uno ? 'el misil' : 'los misiles'} de ${de}: ${con} sin acierto`, 'malo', donde); continue; }
+    const txt = uno ? `Derribado el misil${nuc ? ' nuclear' : ''} de ${de} que iba a ${v.nombre}` : `${v.caen === 1 ? 'Derribado' : 'Derribados'} ${v.caen} de los ${v.n} misiles${nuc ? ' nucleares' : ''} de ${de} que iban a ${v.nombre}`;
+    v.n -= v.caen; explosion(sitio, false, h); aviso(`${txt} (${con})`, 'bueno', donde); sfx('explosion', { tipo: 'defensa', txt, donde }); pintaOrdenes(true); dirty = true;
+  }
+  if (S.vuelos.some(v => v.n <= 0)) { S.vuelos = S.vuelos.filter(v => v.n > 0); snap(); }
 }
 const caida = (d, r) => d > r ? 0 : d < r / 2 ? 1 : 2 * (1 - d / r);   // daño entero en la mitad central, hasta 0 en el borde
 function impacto(v) {
@@ -2624,19 +2676,23 @@ function impacto(v) {
 function hongo(p) {
   sfx('nuclear', { txt: 'Explosión nuclear', donde: { pos: A3(p) } });
   const fx = (src, ms, cls, retraso = 0) => setTimeout(() => {
-    const el = document.createElement('div'); el.className = 'fx-e ' + cls; el.innerHTML = `<img src="${EF + src}.svg" alt="">`; fxEl.appendChild(el);
+    const el = document.createElement('div'); el.className = 'fx-e ' + cls; el.innerHTML = `<img src="${EF + src}.svg" alt="">`; el.style.display = 'none'; fxEl.appendChild(el);
     FX.push({ el, p0: p.clone(), p1: p.clone(), t0: performance.now(), dur: ms, exp: true });
   }, retraso);
   fx('51_destello_nuclear', 900, 'n1'); fx('54_onda_expansiva', 2600, 'n3', 200); fx('52_bola_fuego_nuclear', 1800, 'n2', 300); fx('53_hongo_nuclear', 9000, 'n4', 1200);
 }
 // Vuelo: el misil sube y baja en arco sobre la ruta más corta
+// arcoVuelo: en(q) es el punto del suelo y alto(q) la distancia al centro del globo cuando lleva recorrida la parte q (0-1)
+function arcoVuelo(v) {
+  const a = V3(v.de), b = V3(v.a), ang = a.angleTo(b), eje = a.clone().cross(b).normalize();
+  return { en: q => (ang > 1e-6 ? a.clone().applyAxisAngle(eje, ang * q) : a.clone()), alto: q => R + .35 + Math.sin(Math.PI * q) * Math.min(.35, ang * .5) * R };
+}
 const poolV = [], estelas = [];
 function pintaVuelos() {
   const L = S.jugador ? S.vuelos || [] : [], t = ahora(), cam = camera.position.clone().normalize(), W = innerWidth, H = innerHeight; let n = 0;
   for (const v of L) {
     if (v.sale > t) continue;
-    const a = V3(v.de), b = V3(v.a), ang = a.angleTo(b), eje = a.clone().cross(b).normalize(), k = Math.min(1, (t - v.sale) / (v.llega - v.sale));
-    const en = q => (ang > 1e-6 ? a.clone().applyAxisAngle(eje, ang * q) : a.clone()), alto = q => R + .35 + Math.sin(Math.PI * q) * Math.min(.35, ang * .5) * R;
+    const { en, alto } = arcoVuelo(v), k = Math.min(1, (t - v.sale) / (v.llega - v.sale));
     const p = en(k); if (p.dot(cam) < .1) { const tr = estelas[n]; if (tr) tr.style.display = 'none'; continue; }
     const s = p.clone().multiplyScalar(alto(k)).project(camera), s2 = en(Math.min(1, k + .01)).multiplyScalar(alto(Math.min(1, k + .01))).project(camera);
     let el = poolV[n]; if (!el) { el = poolV[n] = document.createElement('div'); el.className = 'fx-m'; el.innerHTML = '<img alt="">'; fxEl.appendChild(el); }
@@ -2687,7 +2743,7 @@ function pintaLineas() {
     if ((g.estado === 'ruta' || g.estado === 'atacando') && g.obj) { camino(ROJO); circ(V3(fin || g.obj), 6, ROJO); }
     if (g.estado === 'mov' && g.obj) { camino(BLANCO); circ(V3(g.obj), 4, BLANCO); }
     if (g.estado === 'regreso') camino(VERDE);
-    if (g.estado === 'defensa') circ(p, g.radio, AZUL);
+    if (g.estado === 'defensa') circ(p, g.radio, AZUL); else if (ES_AA(g.k) && SEL.has(g.id)) circ(p, CU[g.k].alcance_km, AZUL);   // lo que protege una batería
     if (apuntando === 'atacar' && SEL.has(g.id) && ES_MISIL(g.k)) circ(p, CU[g.k].alcance_km, ROJO);
   }
   ordGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -2736,7 +2792,7 @@ let orbT = 0, orbPrev = 0, ORBITA = false;
 function orbitaAvanza() { const ya = performance.now(); if (TJ && !TJ.pausa) orbT += Math.min(100, ya - (orbPrev || ya)); orbPrev = ya; ORBITA = false; }
 // Patrulla: los grupos que defienden recorren en círculo el radio elegido, a su velocidad (una vuelta en 20 s reales como poco)
 function patrulla(d) {
-  if (d.estado !== 'defensa' || d.n <= 0 || !CU[d.k].velocidad_kmh) { d._orb = null; return null; }
+  if (d.estado !== 'defensa' || d.n <= 0 || !CU[d.k].velocidad_kmh || ES_AA(d.k)) { d._orb = null; return null; }
   const c = V3(d.pos).normalize(), r = Math.max(2, d.radio || 2), e = new THREE.Vector3(0, 1, 0).cross(c).normalize(), p = c.clone().applyAxisAngle(e, r / RT);
   const w = Math.min(CU[d.k].velocidad_kmh / r, Math.PI * 2 / (20 * K_T / 36e5)), fase = ahora() / 36e5 * w + d.id * 1.7;
   d._orb = [p.clone().applyAxisAngle(c, fase), p.clone().applyAxisAngle(c, fase + .05)]; ORBITA = true;
@@ -2965,7 +3021,7 @@ function drawUnits(W, H, cam) {
 const SING = { efectivos_activos: 'Efectivo en activo', reservistas: 'Reservista', paramilitares: 'Paramilitar', espias: 'Espía', tanques: 'Tanque', aviones_combate: 'Avión de combate', helicopteros_ataque: 'Helicóptero de ataque', portaaviones: 'Portaaviones',
   cruceros: 'Crucero', destructores: 'Destructor', fragatas: 'Fragata', corbetas: 'Corbeta', buques_anfibios: 'Buque anfibio',
   submarinos_nucleares: 'Submarino nuclear', submarinos_convencionales: 'Submarino convencional',
-  srbm: 'Misil de corto alcance', srbm_racimo: 'Misil de corto alcance con submuniciones', mrbm: 'Misil de medio alcance', irbm: 'Misil de largo alcance',
+  baterias_antiaereas: 'Batería de misiles antiaéreos', srbm: 'Misil de corto alcance', srbm_racimo: 'Misil de corto alcance con submuniciones', mrbm: 'Misil de medio alcance', irbm: 'Misil de largo alcance',
   nuclear_tactico: 'Misil nuclear táctico', nuclear_medio: 'Misil nuclear de medio alcance', cabezas_nucleares: 'Misil nuclear intercontinental', termonuclear: 'Misil termonuclear' };
 const nomU = (k, c) => c === 1 ? SING[k] : ICO[k].nom;
 function unidadEn(cx, cy) { // icono bajo el puntero (no captan eventos para no estorbar al arrastre del globo)
@@ -3058,15 +3114,16 @@ function pintaOrdenes(soloLista) {
     if (r && +r.max !== total) { r.max = nn.max = total; r.value = nn.value = CANT; tt.textContent = 'de ' + fmt(total); }
     return;
   }
-  const todosOcultos = L.every(g => g.estado === 'oculto'), defiende = L.find(g => g.estado === 'defensa');
+  const todosOcultos = L.every(g => g.estado === 'oculto'), defiende = L.find(g => g.estado === 'defensa' && !ES_AA(g.k));
   const radio = defiende ? defiende.radio : (S.radioDef || 100);
-  const misiles = L.some(g => ES_MISIL(g.k)), soloMisiles = L.every(g => ES_MISIL(g.k));
+  const misiles = L.some(g => ES_MISIL(g.k)), soloMisiles = L.every(g => ES_MISIL(g.k)), soloAA = L.every(g => ES_AA(g.k));
   const sinAtaque = [...new Set(L.filter(g => !CU[g.k].ataque && !ES_MISIL(g.k)).map(g => ICO[g.k].nom))];
   const toca = TACTIL ? 'Toca' : 'Pulsa';
   const nota = apuntando === 'atacar' && misiles ? (TACTIL ? 'Toca en el mapa el objetivo del misil: el círculo rojo es su alcance.' : 'Pulsa en el mapa el objetivo del misil: el círculo rojo es su alcance · Esc para cancelar.')
     : apuntando === 'atacar' ? (TACTIL ? 'Toca la unidad enemiga o el punto del mapa que quieres atacar.' : 'Pulsa la unidad enemiga o el punto del mapa que quieres atacar (clic izquierdo o derecho) · Esc para cancelar.')
     : apuntando === 'mover' ? (TACTIL ? 'Toca en el mapa el destino.' : 'Pulsa en el mapa (clic izquierdo o derecho) el destino · Esc para cancelar.')
     : BLANCO ? `Elige cuántas van y ${toca.toLowerCase()} «${soloMisiles ? 'Lanzar' : 'Atacar'}»: irán a por ese blanco y solo le dispararán a él.`
+    : soloAA ? 'Disparan solas a los misiles, cazas y helicópteros enemigos que entran en su círculo azul; en marcha, no. Colócalas junto a lo que quieras proteger: cuantas más cubran un sitio, más difícil es que caiga un misil. Se rearman en su base.'
     : sinAtaque.length ? `${sinAtaque.join(', ')} no combaten: no irán al ataque (sí pueden moverse).`   : TACTIL ? 'Mantén pulsado el mapa para moverlas allí (o toca «Mover» y el destino). Tropas y tanques van por carretera; barcos, por mar.' : 'Clic derecho en el mapa para moverlas allí. Tropas y tanques van por carretera; barcos, por mar. pv = puntos de vida; lo mecánico se repara un 20 % al día (los aviones, un 50 % en su base) y lo que llega al 0 % queda destruido.';
   const sx = ficha.querySelector('.tipos')?.scrollLeft || 0;   // en móvil la fila de tipos se desliza: que no vuelva al principio
   ficha.innerHTML = `${CERRAR}<div class="fi-cab"><img src="${ICO[tipos[0]].ico}" alt=""><div><b>${esc(titulo)}</b><span>${TACTIL ? (L.length === 1 ? 'Mantén pulsado otro grupo para añadirlo' : 'Mantén pulsado un grupo para añadirlo o quitarlo') : L.length === 1 ? 'Grupo seleccionado' : 'Pulsa con ⇧ o ⌘ para añadir o quitar grupos'}</span></div></div>
@@ -3082,7 +3139,7 @@ function pintaOrdenes(soloLista) {
       <button class="${VOLVER ? 'pri' : 'sec'}" data-o="base">Volver a base…</button>
     </div>
     ${VOLVER ? panelVolver(L) : ''}
-    <label class="radio"><span>Radio de defensa</span><input type="range" min="0" max="3" step="0.01" value="${Math.log10(radio)}" data-radio><b>${fmt(radio)} km</b></label>
+    ${soloAA ? '' : `<label class="radio"><span>Radio de defensa</span><input type="range" min="0" max="3" step="0.01" value="${Math.log10(radio)}" data-radio><b>${fmt(radio)} km</b></label>`}
     <p class="note" id="ordNota">${nota}</p>`;
   ficha.hidden = false; ficha.classList.toggle('apunta', !!apuntando && MOVIL.matches);
   if (sx) ficha.querySelector('.tipos')?.scrollTo(sx, 0);
@@ -3232,6 +3289,10 @@ function ordenar(o, extra, conf, bl = null, sitio = null) {
     if (no) { aviso(no, 'malo'); BLANCO = null; apuntar(false); pintaOrdenes(); return; }
     extra = V3(e.pos); apuntando = 'atacar';
   }
+  if (o === 'objetivo' && apuntando === 'atacar' && !bl && L.some(g => ES_AA(g.k))) {   // las baterías antiaéreas no van contra un punto del mapa: no pueden dañar nada de tierra
+    if (!conf) aviso('Las baterías antiaéreas solo disparan a lo que vuela: se quedan donde están', 'malo');
+    L = L.filter(g => !ES_AA(g.k)); if (!L.length) { apuntar(false); pintaOrdenes(); return; }
+  }
   if (o === 'objetivo' && apuntando === 'atacar' && !conf && !L.every(g => ES_MISIL(g.k))) {   // atacar a un país en paz es declararle la guerra
     const sob = paisDe(extra);
     if (sob && sob !== S.jugador.pais && SOB.has(sob) && !S.guerra?.[sob] && !S.conquistas?.[sob] && estadoDiplo(sob) !== 'alianza') {
@@ -3280,7 +3341,7 @@ function ordenar(o, extra, conf, bl = null, sitio = null) {
   const enMarcha = new Set(L.filter(g => ['mov', 'ruta', 'regreso'].includes(g.estado) && !(g.sale > ahora())).map(g => g.id));
   const sale = g => { if (!enMarcha.has(g.id)) g.sale = ahora() + (CU[g.k].preparacion_h || 0) * 36e5; };
   if (o === 'defensa' || o === 'oculto') for (const g of L) { delete g.blanco; delete g.contra; }
-  if (o === 'defensa') for (const g of L) { g.estado = 'defensa'; g.radio = S.radioDef || 100; g.obj = null; }
+  if (o === 'defensa') for (const g of L) { g.estado = 'defensa'; g.radio = ES_AA(g.k) ? CU[g.k].alcance_km : S.radioDef || 100; g.obj = null; }
   if (o === 'oculto') { const todos = L.every(g => g.estado === 'oculto'); for (const g of L) { g.estado = todos ? (enBase(g) ? 'base' : 'espera') : 'oculto'; g.obj = null; } }
   if (o === 'objetivo') {
     const p = extra, nom = bl ? enBlanco(bl, p) : sitio?.nom || nombreLugar(p), ataque = apuntando === 'atacar';
@@ -3313,7 +3374,7 @@ ficha.addEventListener('input', e => {
   const t = e.target;
   if ('radio' in t.dataset) {
     S.radioDef = Math.round(10 ** +t.value); t.nextElementSibling.textContent = fmt(S.radioDef) + ' km';
-    for (const g of sel()) if (g.estado === 'defensa') g.radio = S.radioDef;
+    for (const g of sel()) if (g.estado === 'defensa' && !ES_AA(g.k)) g.radio = S.radioDef;
     dirty = true;
   }
   if ('cant' in t.dataset || 'cantn' in t.dataset) {
@@ -3712,7 +3773,7 @@ function destinos(k) {
 }
 function abreTienda(base = null) { TI_BASE = base; if (base) DEST = {}; $('tienda').hidden = false; pintaTienda(); pintaEnCamino(); }
 const txtDest = D => D.length > 2 ? `${D.length} lugares` : D.map(b => b.nombre).join(' y ');
-const TIENDA_GRUPOS = [['Misiles', ['srbm', 'srbm_racimo', 'mrbm', 'irbm', 'nuclear_tactico', 'nuclear_medio', 'cabezas_nucleares', 'termonuclear']], ['Personal', ['efectivos_activos', 'reservistas', 'paramilitares', 'espias']], ['Tierra', ['tanques']], ['Aire', ['aviones_combate', 'helicopteros_ataque']],
+const TIENDA_GRUPOS = [['Defensa antiaérea', ['baterias_antiaereas']], ['Misiles', ['srbm', 'srbm_racimo', 'mrbm', 'irbm', 'nuclear_tactico', 'nuclear_medio', 'cabezas_nucleares', 'termonuclear']], ['Personal', ['efectivos_activos', 'reservistas', 'paramilitares', 'espias']], ['Tierra', ['tanques']], ['Aire', ['aviones_combate', 'helicopteros_ataque']],
   ['Mar', ['corbetas', 'fragatas', 'destructores', 'cruceros', 'buques_anfibios', 'submarinos_convencionales', 'submarinos_nucleares', 'portaaviones']]];
 function pintaTienda() {
   const el = $('tienda'), yo = S.jugador?.pais; if (el.hidden || !yo) return;
@@ -3722,7 +3783,7 @@ function pintaTienda() {
     const T = TIENDA[k], c = CU[k], D = destinos(k), b = D[0], lote = T.lote, coste = lote * T.precio_musd * 1e6;
     return `<li data-k="${k}"><img src="${ICO[k].ico}" alt=""><div class="ti-n"><b>${esc(ICO[k].nom)}</b>
       <span>${lote > 1 ? `${musd(coste)} por cada ${lote}` : `${musd(coste)} por unidad`} · entrega ${dur(T.entrega_h)}</span>
-      <span>${c.misil ? `alcance ${fmt(c.alcance_km)} km · ${c.misil.nuclear ? `nuclear, ${fmt(c.misil.kt)} kt` : 'convencional'} · daño ${fmt(c.misil.dano)} en ${fmt(c.misil.radio_km, 1)} km` : `vida ${fmt(c.vida)} · ataque ${fmt(c.ataque)}${c.alcance_km ? ` · alcance ${fmt(c.alcance_km)} km` : ''}`}</span></div>
+      <span>${c.misil ? `alcance ${fmt(c.alcance_km)} km · ${c.misil.nuclear ? `nuclear, ${fmt(c.misil.kt)} kt` : 'convencional'} · daño ${fmt(c.misil.dano)} en ${fmt(c.misil.radio_km, 1)} km` : c.antimisil ? `derriba misiles, cazas y helicópteros a ${fmt(c.alcance_km)} km · ${c.municion} interceptores · vida ${fmt(c.vida)}` : `vida ${fmt(c.vida)} · ataque ${fmt(c.ataque)}${c.alcance_km ? ` · alcance ${fmt(c.alcance_km)} km` : ''}`}</span></div>
       <input type="number" min="${lote}" step="${lote}" value="${cants[k] || lote}" data-cant aria-label="Cantidad de ${esc(ICO[k].nom)}">
       <button class="pri" data-comprar="${k}" ${!b || coste > f ? 'disabled' : ''} title="${!b ? 'No tienes base de este tipo' : ''}">${musd(coste)}</button>
       ${b ? `<button class="ti-d" data-dest="${k}" aria-expanded="${TI_AB === k}">Entrega en <b>${esc(txtDest(D))}</b> ${TI_AB === k ? '▴' : '▾'}</button>` : ''}
@@ -4044,6 +4105,7 @@ function pintaAyuda() {
     <h3>Cómo se juega</h3><ul class="ay-l">
       <li><b>Objetivos</b>: victoria militar (conquista países) o diplomática (reúne aliados); los tienes en la ficha de tu país.</li>
       <li><b>Combate</b>: cada unidad tiene vida, ataque, alcance y munición; las batallas van en tiempo real, como el resto del juego (con ×2 o ×5 van más deprisa). Si atacas un punto del mapa, tus unidades disparan a todo lo que tienen a tiro; si atacas a una unidad concreta, van a por ella, la persiguen y solo le disparan a ella.</li>
+      <li><b>Defensa antiaérea</b>: las baterías de la tienda derriban solas los misiles, cazas y helicópteros enemigos que entran en su alcance (el círculo azul al seleccionarlas). Contra un misil nuclear intercontinental, una sola batería falla más de la mitad de las veces: junta varias en tus ciudades.</li>
       <li><b>Partida guardada</b>: se guarda sola en este navegador; al volver, pulsa «Continuar partida» y sigue donde la dejaste (el tiempo no corre mientras no juegas). Hay una sola: empezar otra la sustituye, y se pierde si borras los datos del navegador.</li>
       <li><b>Soberanía</b>: un país se rinde al perder el 85 % de sus fuerzas e instalaciones; entonces puedes conquistarlo.</li>
       <li><b>Niebla de guerra</b>: solo ves lo que alcanzan tus unidades y tus satélites; nunca las cifras militares ajenas.</li>
