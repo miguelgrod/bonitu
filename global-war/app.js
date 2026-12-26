@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { crearMotor } from './diplomacia.js?v=69';   // motor diplomático sin conexión (sube su ?v= junto con V)
+import { crearMotor } from './diplomacia.js?v=102';   // motor diplomático sin conexión (sube su ?v= junto con V)
 
 // ---------- Constantes ----------
 const R = 100;                     // radio del globo (100 unidades = 6371 km)
@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=100';
+const V = 'v=102';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -507,10 +507,13 @@ for (const c of PLANTS) if (c.sob) {
   const e = EN_SOB.get(c.sob) || EN_SOB.set(c.sob, { mw: 0, n: 0, t: new Array(EN_TIPOS.length).fill(0), nuc: 0 }).get(c.sob);
   e.mw += c.mw; e.n++; e.t[c.tipo] += c.mw; if (c.tipo === 0) e.nuc++;
 }
+const N_PLANTS = PLANTS.length;   // hasta aquí, las de la fuente (WRI); detrás van las que construye el jugador (S.centrales)
 S.enT = S.enT || EN_TIPOS.map(() => true);
+const EN_TEX = EN_TIPOS.map((_, t) => enIcon(t)), EN_IMG = [];
+const enIco = t => EN_IMG[t] ??= EN_TEX[t].image.toDataURL();   // la misma insignia como imagen, para la tienda y las obras
+function capaEnergia(list, t, size, on) { const o = pointsLayer(list, 'energy', null, size, on); o.material.map = EN_TEX[t]; o.material.needsUpdate = true; o.userData.energy = true; o.renderOrder = 7 + (size > 30 ? 2 : size > 24 ? 1 : 0); return o; }
 for (let t = 0; t < EN_TIPOS.length; t++) {
-  const tex = enIcon(t), on = (z0, tier) => () => S.energy && S.enT[t] && S.zoom >= z0 && S.foco !== 'militar';
-  const lay = (list, size, z0) => { const o = pointsLayer(list, 'energy', null, size, on(z0)); o.material.map = tex; o.material.needsUpdate = true; o.userData.energy = true; o.renderOrder = 7 + (size > 30 ? 2 : size > 24 ? 1 : 0); return o; };
+  const lay = (list, size, z0) => capaEnergia(list, t, size, () => S.energy && S.enT[t] && S.zoom >= z0 && S.foco !== 'militar');
   const L = PLANTS.filter(c => c.tipo === t);
   LAYER['enL' + t] = lay(L.filter(c => c.mw >= 1000), 34, 1.4);
   LAYER['enM' + t] = lay(L.filter(c => c.mw >= 100 && c.mw < 1000), 27, t === 0 ? 1.4 : 4);
@@ -659,7 +662,9 @@ function power(n) {
 const row = (k, v) => v == null || v === '' ? '' : `<dt>${k}</dt><dd>${v}</dd>`;
 const num = (k, v, suf = '') => row(k, v == null ? null : fmt(v) + suf);
 function enPanel(id) {
-  const e = EN_SOB.get(id); if (!e) return '';
+  const suyas = (S.jugador && S.centrales || []).filter(c => c.ok && c.pais === id), e0 = EN_SOB.get(id); if (!e0 && !suyas.length && !esMio(id)) return '';
+  const e = e0 ? { ...e0, t: [...e0.t] } : { mw: 0, n: 0, t: new Array(EN_TIPOS.length).fill(0), nuc: 0 };
+  for (const c of suyas) { e.mw += c.mw; e.n++; e.t[c.t] += c.mw; if (c.t === NUC) e.nuc++; }   // con las que has construido tú
   const ord = e.t.map((mw, t) => [t, mw]).filter(a => a[1] > 0).sort((a, b) => b[1] - a[1]);
   const bar = ord.map(([t, mw]) => `<i style="width:${mw / e.mw * 100}%;background:${EN_COL[t]}" title="${EN_TIPOS[t]}"></i>`).join('');
   return `<h3>Generación eléctrica</h3>
@@ -669,7 +674,8 @@ function enPanel(id) {
     ${num('Centrales registradas', e.n)}
     ${ord.map(([t, mw]) => row(`<span class="dot" style="background:${EN_COL[t]}"></span>${EN_TIPOS[t]}`, fmt(mw / 1000, mw < 1000 ? 2 : 1) + ' GW · ' + fmt(mw / e.mw * 100) + ' %')).join('')}
     ${num('Centrales nucleares', e.nuc || null)}
-  </dl>`;
+    ${filasEnergia(id)}
+  </dl>${esMio(id) && TJ ? '<button class="sec en-mas" data-energia>Construir una central</button>' : ''}`;
 }
 // Activos militares. Cada usuario solo conoce los de su propio país; los demás salen clasificados
 // (más adelante se podrán obtener negociando o espiando). Los espías son un dato propio del juego.
@@ -818,6 +824,7 @@ const CERRAR = '<button class="cerrar" aria-label="Cerrar panel" title="Cerrar (
 function cerrarInfo() { S.infoOff = true; $('info').hidden = true; if (S.sel) select(0); }
 $('info').addEventListener('click', e => { if (e.target.closest('.cerrar')) cerrarInfo(); const c = e.target.closest('[data-conquistar]'); if (c) conquistar(c.dataset.conquistar); const h = e.target.closest('[data-hablar]'); if (h) abreDiplo(h.dataset.hablar);
   const nb = e.target.closest('[data-nuevabase]'), vb = e.target.closest('[data-verbase]'); if (nb) return empiezaBase(nb.dataset.nuevabase);
+  if (e.target.closest('[data-energia]')) return abreTienda(null, true);
   if (vb) { const b = S.bases.find(b => b.id === vb.dataset.verbase), [lo, la] = uvToLonLat(b.u, b.v); animateTo({ lon: lo, lat: la, zoom: Math.max(8, S.zoom) }); return abrirInst(b.id, innerWidth / 2, innerHeight / 2); }
   const s = e.target.closest('[data-satlanza],[data-satmueve],[data-satver]')?.dataset; if (!s) return;
   if (s.satlanza) lanzarSatelite(s.satlanza); else if (s.satmueve) moverSatelite(+s.satmueve, S.sel); else verDesdeSatelite(s.satver); });
@@ -998,8 +1005,8 @@ function describe(cx, cy) {
   const le = !apuntando && !unidadEn(cx, cy) && etiquetaEn(cx, cy);
   if (le) return `${SOB.get(le.p.jug).nombre} · pulsa para ver sus datos`;
   if (apuntando === 'atacar') { const o = objetivoEn(cx, cy), m = sel().find(g => ES_MISIL(g.k)); return o ? (m ? `Lanzar sobre ${fmt(angKm(V3(m.pos), o.p))} km: ` : 'Atacar: ') + (o.nom || nombreLugar(o.p)) : ''; }
-  if (apuntando || (SEL.size && !unidadEn(cx, cy))) { const uv = pickUV(cx, cy); return uv ? (apuntando === 'construir' ? 'Construir base en ' : apuntando ? 'Mover a: ' : 'Clic derecho: mover a ') + nombreLugar(toXYZ(...uv).normalize()) : ''; }
-  const bm = baseEn(cx, cy); if (bm) return `${S.bases.find(b => b.id === bm).nombre} · pulsa para ver sus unidades`;
+  if (apuntando || (SEL.size && !unidadEn(cx, cy))) { const uv = pickUV(cx, cy); return uv ? (apuntando === 'construir' ? `Construir ${CONSTR?.central != null ? minus(EN_NOM[CEN.tipos[CONSTR.central].tipo]) : 'base'} en ` : apuntando ? 'Mover a: ' : 'Clic derecho: mover a ') + nombreLugar(toXYZ(...uv).normalize()) : ''; }
+  const bm = baseEn(cx, cy); if (bm) { const c = miCentral(bm); return c ? `${EN_NOM[c.t]}: ${c.nombre} · en obras, lista en ${dur(Math.max(0, c.lista - ahora()) / 36e5)}` : `${S.bases.find(b => b.id === bm).nombre} · pulsa para ver sus unidades`; }
   const ue = unidadEn(cx, cy);
   if (ue?._pila) return `${[...cuenta(ue._pila.det)].map(([k, c]) => `${fmt(c)} ${nomU(k, c).toLowerCase()}`).join(', ')} · ${TACTIL ? 'toca para seleccionarlos' : 'pulsa para seleccionarlos (⇧ para añadir)'}`;
   if (ue) { const u = ue._info; return (u.uno ? `${SING[u.k]} · ${u.uno} de ${u.total}` : `${ICO[u.k].nom} · grupo de ${fmt(u.total)}`) + ' · pulsa para dar órdenes (⇧ para añadir)'; }
@@ -1043,7 +1050,7 @@ function hover(e) {
   tip.style.left = Math.min(innerWidth - 260, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
 }
 function click(e) {
-  if (apuntando === 'construir') { const uv = pickUV(e.clientX, e.clientY); if (uv) construirBase(toXYZ(...uv).normalize()); return; }
+  if (apuntando === 'construir') { const uv = pickUV(e.clientX, e.clientY); if (uv) construir(toXYZ(...uv).normalize()); return; }
   if (apuntando === 'atacar') { const en = enemigoEn(e.clientX, e.clientY); return en ? atacaEnemigo(en, e.clientX, e.clientY) : atacaPunto(e.clientX, e.clientY); }   // apuntando a una unidad: a por ella; si no, al punto
   if (apuntando) { const uv = pickUV(e.clientX, e.clientY); if (uv) ordenar('objetivo', toXYZ(...uv).normalize()); return; }
   // Un enemigo: con unidades seleccionadas, atacarlo; sin ellas, su ficha con las que pueden hacerlo
@@ -1089,11 +1096,23 @@ const menuAbierto = () => Object.values(MENUS).some(p => !$(p).hidden);
 for (const b in MENUS) $(b).onclick = () => menu($(MENUS[b]).hidden ? b : null);
 addEventListener('pointerdown', e => { if (menuAbierto() && !e.target.closest('.menu')) menu(null); });
 $('fuerzas').addEventListener('click', e => {
-  const li = e.target.closest('[data-g]'); if (!li) return; const id = +li.dataset.g;
-  if (e.shiftKey || e.metaKey || e.ctrlKey) SEL.has(id) ? SEL.delete(id) : SEL.add(id); else SEL = new Set([id]);
-  CANT = 0; apuntar(false); pintaOrdenes(); dirty = true; sonidoSel(); centraEn(sel().filter(g => g.id === id)); pintaFuerzas();
+  const v = e.target.closest('[data-ab]'); if (v) { const k = v.dataset.ab; FZ_AB.has(k) ? FZ_AB.delete(k) : FZ_AB.add(k); pintaFuerzas(); $('fuerzas').querySelector(`[data-ab="${k}"]`)?.focus({ preventScroll: true }); return; }
+  const t = e.target.closest('[data-tipo]'), li = e.target.closest('[data-g]'); if (!t && !li) return;
+  muestraGrupos(t ? gruposDe(t.dataset.tipo) : gruposDe().filter(g => g.id === +li.dataset.g), e.shiftKey || e.metaKey || e.ctrlKey);
 });
-$('fuerzas').addEventListener('change', e => { const k = e.target.dataset?.k; if (k) { S.uOff[k] = !e.target.checked; dirty = true; snap(); } });
+$('fuerzas').addEventListener('change', e => { const k = e.target.dataset?.k; if (k) { S.uOff[k] = !e.target.checked; pintaFuerzas(); $('fuerzas').querySelector(`[data-k="${k}"]`)?.focus({ preventScroll: true }); dirty = true; snap(); } });
+// Selecciona unos grupos desde el menú «Militar» y los enseña en el mapa, aunque su tipo estuviera oculto. En móvil el menú
+// se cierra para que se vean: debajo queda la ficha de órdenes
+function muestraGrupos(L, sumar) {
+  if (!L.length) return;
+  if (!sumar) SEL = new Set(L.map(g => g.id));
+  else if (L.every(g => SEL.has(g.id))) L.forEach(g => SEL.delete(g.id));
+  else L.forEach(g => SEL.add(g.id));
+  for (const g of L) S.uOff[g.k] = false;
+  if (S.foco === 'economia') { S.foco = 'todo'; pintaFoco(); applyCam(); }   // en la vista de economía no se dibujan unidades
+  CANT = 0; TIPO = null; BLANCO = null; apuntar(false); if (MOVIL.matches) menu(null);
+  pintaOrdenes(); dirty = true; snap(); sonidoSel(); encuadra(L); if (!$('fuerzas').hidden) pintaFuerzas();
+}
 
 // ---------- Unidades desplegadas en el mapa (solo las del jugador) ----------
 // Despliegue provisional: tierra en las ciudades más pobladas, aire en las bases aéreas militares
@@ -1134,7 +1153,12 @@ const iconos = g => { let n = 0; for (const k of new Set([...g.t.keys(), ...(g.r
 // base, con las que quedan, para que se vea cómo se reparan
 const vidaRef = g => (CU[g.k].repara_base && g.estado === 'base' ? g.n : g.nMax) * CU[g.k].vida;
 const CON_ESTADO = new Set(['aviones_combate']);   // barra de vida siempre visible en el mapa, y vida y munición en % en la ficha
-const ancho = it => Math.max(PASO, ((it.largo ?? it.badge) || '').length * 6.6 + (it.badge || it.largo ? 18 : 0));
+// Formación (g.fo): c, iconos por fila; f y h, separación entre iconos y entre filas. Los barcos navegan juntos: con la normal,
+// una flota ocupaba 240 px y junto a la costa sus extremos parecían ir por tierra (Miguel). Si aun así alguno pisa tierra, se
+// aprietan en bloque y, si tampoco, un solo icono. Amarrados, solo se juntan si no caben de otra forma
+const FORMA = { c: 5, f: 1, h: 1 }, JUNTOS = { c: 5, f: .6, h: .7 }, PRIETOS = { c: 3, f: .52, h: .52 };
+const altoFila = (fo = FORMA) => FILA * fo.h, arriba = (fo, n) => fo && fo !== FORMA ? (n - 1) / 2 * altoFila(fo) : 0;   // en formación, las filas se centran en su punto
+const ancho = (it, f = 1) => Math.max(PASO * f, ((it.largo ?? it.badge) || '').length * 6.6 + (it.badge || it.largo ? 18 : 0));
 function itemsDe(g) {
   const items = [];
   for (const k of Object.keys(DOM_DE)) {
@@ -1143,13 +1167,13 @@ function itemsDe(g) {
     if (tot < GRUPO) for (let i = 0; i < tot; i++) items.push({ k, badge: '', vacio: i >= c, info: { ...info, uno: i + 1 } });
     else items.push({ k, badge: c ? corto(c) : '', largo: corto(tot), vacio: !c, info });
   }
-  const filas = [];
-  for (let i = 0; i < items.length; i += POR_FILA) { const r = items.slice(i, i + POR_FILA); filas.push({ r, w: r.reduce((s, it) => s + ancho(it), 0) }); }
+  const filas = [], fo = g.fo || FORMA; if (fo === PRIETOS) items.sort((a, b) => !!b.badge - !!a.badge);   // los que llevan globo, delante: si no, taparía a los de la fila de arriba
+  for (let i = 0; i < items.length; i += fo.c) { const r = items.slice(i, i + fo.c); for (const it of r) it.w = ancho(it, fo.f); filas.push({ r, w: r.reduce((s, it) => s + it.w, 0) }); }
   return filas;
 }
 function caja(g, filas = itemsDe(g)) {
   const w = Math.max(...filas.map(f => f.w));
-  return { x0: g.x - w / 2, x1: g.x + w / 2, y0: g.y - 37 * KI, y1: g.y + (filas.length - 1) * FILA + 26 * KI };
+  const y = g.y - arriba(g.fo, filas.length); return { x0: g.x - w / 2, x1: g.x + w / 2, y0: y - 37 * KI, y1: y + (filas.length - 1) * altoFila(g.fo) + 26 * KI };
 }
 const pisan = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 function bases(sob) {
@@ -1416,7 +1440,11 @@ const kmRuta = (p, ruta) => { let km = 0, a = p; for (const b of ruta) { km += a
 // Base de un grupo: g.base y g.lugar, adonde vuelve. Si reposta en otra (la más cercana), g.origen recuerda la suya.
 // Sirven las ciudades (tierra y personal), las bases aéreas y grandes aeropuertos, los puertos y las bases militares que
 // crees en países conquistados (S.bases = [{ id, nombre, u, v, pos, pais, mar, ini, lista, ok }]).
-const enViaje = g => ['ruta', 'mov', 'regreso'].includes(g.estado) && !(g.sale > ahora());
+// Una orden dada en pausa se cumple en cuanto se reanuda el juego (Miguel): sale sin el tiempo de preparación. Hasta entonces
+// (g.sale es la hora en que está parado el reloj) el grupo sigue donde estaba y no cuenta como en viaje
+const enViaje = g => ['ruta', 'mov', 'regreso'].includes(g.estado) && !(g.sale >= ahora());
+const prepara = k => TJ?.pausa ? 0 : (CU[k].preparacion_h || 0) * 36e5;   // ms de juego entre la orden y la salida
+const alReanudar = () => TJ?.pausa ? ' en cuanto reanudes el juego' : '';
 const casa = g => g.origen || { pos: g.base, lugar: g.lugar };
 let basesMias = { clave: null };
 function misBases(dom) {
@@ -1453,7 +1481,7 @@ function rumboABase(g, { b, ruta }, fija, sale = ahora()) {
   if (fija || angKm(V3(c.pos), V3(b.pos)) < 1) delete g.origen; else g.origen = c;
   if (ruta.length) { g.estado = 'regreso'; g.ruta = ruta; g.sale = sale; } else { g.estado = 'base'; g.ruta = null; g.pos = [...g.base]; g.tras = false; }
 }
-const PREP = g => enViaje(g) ? g.sale : ahora() + (CU[g.k].preparacion_h || 0) * 36e5;
+const PREP = g => enViaje(g) ? g.sale : ahora() + prepara(g.k);
 function volverABase(modo) {
   let L = sel(); if (!L.length) return;
   const fija = typeof modo === 'object', plan = new Map(); let sin = 0;
@@ -1462,17 +1490,26 @@ function volverABase(modo) {
   if (!L.length) return;
   L = separa(L, Math.min(CANT || Infinity, L.reduce((s, g) => s + g.n, 0)));
   for (const g of L) { const r = plan.get(g._orig ?? g.id) || plan.get(g.id); rumboABase(g, { b: r.b, ruta: r.ruta.map(p => [...p]) }, fija, PREP(g)); }
-  const a = L[0]; aviso(fija ? `${fmt(L.reduce((s, g) => s + g.n, 0))} unidades se trasladan a ${a.lugar}: será su nueva base` : `Vuelven a ${[...new Set(L.map(g => g.lugar))].slice(0, 3).join(', ')}`);
+  const a = L[0]; aviso(fija ? `${fmt(L.reduce((s, g) => s + g.n, 0))} unidades se trasladan a ${a.lugar}${alReanudar()}: será su nueva base` : `Vuelven a ${[...new Set(L.map(g => g.lugar))].slice(0, 3).join(', ')}${alReanudar()}`);
   SEL = new Set(L.map(g => g.id)); CANT = 0; VOLVER = false; pintaOrdenes(); dirty = true; snap();
 }
 // Crear una base militar en un país conquistado: se elige el punto en el mapa
 const BASE = COMB.bases;
-let CONSTR = null, VOLVER = false;
+let CONSTR = null, VOLVER = false;   // CONSTR: lo que se va a construir donde pulses: { base: país } o { central: número en CEN.tipos }
+const construir = p => CONSTR?.central != null ? construirCentral(p) : construirBase(p);
+// Aviso fijo mientras se elige el sitio, con su ✕ para cancelar (en el móvil no hay tecla Esc)
+function pintaObra() {
+  const el = $('obra'); if (!CONSTR) { el.hidden = true; return; }
+  const T = CONSTR.central != null ? CEN.tipos[CONSTR.central] : null;
+  el.innerHTML = `${CERRAR}<div class="fi-cab"><img src="${T ? enIco(T.tipo) : M + '36_cuartel_general.svg'}" alt=""><div><b>${T ? `${EN_NOM[T.tipo]} · ${musd(T.precio_musd * 1e6)}` : `Base militar · ${musd(BASE.precio_musd * 1e6)}`}</b>
+    <span>${TACTIL ? 'Toca' : 'Pulsa'} en el mapa dónde construirla: en tierra, ${T ? 'en tu país o en uno que hayas conquistado' : `en ${esc(SOB.get(CONSTR.base).nombre)}`}${TACTIL ? '' : ' · Esc para cancelar'}</span></div></div>`;
+  el.hidden = false;
+}
+$('obra').addEventListener('click', e => { if (e.target.closest('.cerrar')) apuntar(false); });
 function empiezaBase(pais) {
   if (BASE.precio_musd * 1e6 > (S.fondos || 0)) { aviso(`Fondos insuficientes: una base cuesta ${musd(BASE.precio_musd * 1e6)}`, 'malo'); return; }
-  SEL.clear(); pintaOrdenes(); CONSTR = pais; apuntar('construir');
+  SEL.clear(); pintaOrdenes(); CONSTR = { base: pais }; apuntar('construir');
   const f = mainFeat(pais); if (f?.caja) focusBox(f.caja);
-  aviso(`Pulsa en el mapa dónde construir la base en ${SOB.get(pais).nombre} · Esc para cancelar`);
 }
 function cercaDelMar(p, km) {
   const e1 = new THREE.Vector3(0, 1, 0).cross(p).normalize(), e2 = p.clone().cross(e1);
@@ -1487,7 +1524,7 @@ function construirBase(p) {
   S.fondos -= coste;
   const L = S.bases ??= [], lugar = nombreLugar(p).replace(/ \(.*/, ''), n = L.filter(b => b.lugar === lugar).length;
   L.push({ id: 'b' + (Math.max(0, ...L.map(b => +b.id.slice(1))) + 1), lugar, nombre: `Base de ${lugar}${n ? ' ' + (n + 1) : ''}`, u, v, pos: A3(p), pais: terr._jug0, mar: cercaDelMar(p, BASE.mar_km), ini: ahora(), lista: ahora() + BASE.construccion_h * 36e5, ok: false });
-  CONSTR = null; apuntar(false); dirty = true;
+  apuntar(false); dirty = true;
   aviso(`Construyendo ${L[L.length - 1].nombre}: lista en ${dur(BASE.construccion_h)}`, 'bueno'); select(S.sel, false); snap();
 }
 function tickBases(t) {
@@ -1496,13 +1533,68 @@ function tickBases(t) {
     if (!$('tienda').hidden) pintaTienda(); if (instId === b.id) pintaInst(); snap();
   }
 }
+// Centrales eléctricas del jugador: se compran en la tienda y se elige el sitio en el mapa, en tierra propia o conquistada.
+// S.centrales = [{ t: tipo, mw, u, v, pos, pais, terr, nombre, ini, lista, ok }]. La número j es PLANTS[N_PLANTS + j], con su
+// id 'e' + índice, y a partir de ahí es una central más (potencia, presupuesto, soberanía, daños): por eso la lista no se
+// reordena ni se acorta durante la partida. En obras no es de nadie (sob = null): ni cuenta ni se puede atacar
+const CEN = COMB.centrales;
+const miCentral = id => (id?.[0] === 'e' && S.centrales?.[+id.slice(1) - N_PLANTS]) || null;
+function altaCentral(c, j) {
+  const p = { x: c.u, y: c.v, nombre: c.nombre, tipo: c.t, mw: c.mw, pais: c.terr, anio: c.ok ? anioDe(c.lista) : null, sob: c.ok ? c.pais : null, _sob0: c.ok ? c.pais : null };
+  PLANTS[N_PLANTS + j] = p; ID_DE.set(p, 'e' + (N_PLANTS + j));
+}
+function capaCentrales() {   // las terminadas se ven siempre, aunque la capa de centrales esté apagada
+  for (const k of Object.keys(LAYER)) if (k.startsWith('enN')) { const o = LAYER[k]; scene.remove(o); o.geometry.dispose(); o.material.dispose(); delete LAYER[k]; }
+  for (let t = 0; t < EN_TIPOS.length; t++) {
+    const L = PLANTS.slice(N_PLANTS).filter(p => p.tipo === t && p._sob0); if (!L.length) continue;
+    const o = LAYER['enN' + t] = capaEnergia(L, t, 34, () => S.zoom >= 1.4 && S.foco !== 'militar'); o.visible = o.userData.on();
+  }
+  dirty = true;
+}
+function reponCentrales() {   // al cargar o empezar una partida: fuera las de la anterior, dentro las de esta
+  for (const p of PLANTS.splice(N_PLANTS)) ID_DE.delete(p);
+  (S.centrales ??= []).forEach(altaCentral);
+  INST_POS = null; INST_MAX = null; mwCache.clear(); capaCentrales();
+}
+function empiezaCentral(i) {
+  const T = CEN.tipos[i], yo = S.jugador?.pais; if (!T || !yo) return;
+  if (T.precio_musd * 1e6 > (S.fondos || 0)) { aviso(`Fondos insuficientes: necesitas ${musd(T.precio_musd * 1e6)}`, 'malo'); return; }
+  SEL.clear(); pintaOrdenes(); CONSTR = { central: i }; apuntar('construir');
+  const uv = pickUV(innerWidth / 2, innerHeight / 2); if (S.zoom >= 3 && uv && byId.get(idAt(...uv).o)?.jug === yo) return;   // ya estás mirando tu territorio de cerca: el mapa no se mueve
+  const c = CIU.ciudades.find(c => c[4] && byId.get(terrCiudad(c))?.jug === yo), f = mainFeat(yo);
+  if (c) verEn(...uvToLonLat(c[0], c[1]), 5); else if (f?.caja) focusBox(f.caja);
+}
+function construirCentral(p) {
+  const i = CONSTR.central, T = CEN.tipos[i], yo = S.jugador?.pais, [u, v] = toUV(p), z = idAt(u, v), terr = byId.get(z.o), coste = T.precio_musd * 1e6;
+  if (z.z !== 3 || terr?.jug !== yo) { aviso('La central tiene que estar en tierra, en tu país o en uno que hayas conquistado', 'malo'); return; }
+  if ((S.centrales || []).some(c => angKm(V3(c.pos), p) < CEN.separacion_km)) { aviso(`Ya has construido una central a menos de ${CEN.separacion_km} km: elige otro punto`, 'malo'); return; }
+  if (coste > (S.fondos || 0)) { aviso(`Fondos insuficientes: necesitas ${musd(coste)}`, 'malo'); return; }
+  S.fondos -= coste;
+  const L = S.centrales ??= [], t = ahora(), c = { t: T.tipo, mw: T.mw, u, v, pos: A3(p), pais: terr._jug0 || terr.jug, terr: z.o, nombre: nombreLugar(p).replace(/ \(.*/, ''), ini: t, lista: t + T.construccion_h * 36e5, ok: false };
+  L.push(c); altaCentral(c, L.length - 1); apuntar(false); dirty = true;
+  aviso(`${EN_NOM[c.t]} en obras en ${c.nombre}: lista en ${dur(T.construccion_h)}`, 'bueno', c.pos);
+  if (!$('tienda').hidden) pintaTienda(); pintaEnCamino(); snap();
+}
+function tickCentrales(t) {
+  let hay = false;
+  (S.centrales || []).forEach((c, j) => {
+    if (c.ok || c.lista > t) return;
+    const id = 'e' + (N_PLANTS + j); c.ok = hay = true; altaCentral(c, j); PLANTS[N_PLANTS + j].sob = duenoDe(c.pais);
+    INST_POS?.push([id, V3(c.pos).normalize()]);
+    const txt = `${EN_NOM[c.t]} de ${c.nombre} terminad${c.t === 5 ? 'o' : 'a'}: +${fmtMW(c.mw)}, ${musd(c.mw * ECO.usd_por_mw)} más al año`;
+    aviso(txt, 'bueno', c.pos); sfx('entrega', { txt, donde: { pos: c.pos } }); if (instId === id) pintaInst();
+  });
+  if (!hay) return;
+  INST_MAX = null; mwCache.clear(); capaCentrales(); if (!$('tienda').hidden) pintaTienda(); snap();
+}
 const poolB = [];
-function pintaBases(W, H, cam) {
+function pintaBases(W, H, cam) {   // bases y centrales en obras: icono como un alfiler
   let n = 0;
-  for (const b of S.bases || []) {
+  const obras = (S.centrales || []).map((c, j) => ({ ...c, id: 'e' + (N_PLANTS + j), ico: enIco(c.t) })).filter(c => !c.ok);
+  for (const b of [...(S.bases || []), ...obras]) {
     const w = V3(b.pos).multiplyScalar(R + .3); if (w.x * cam.x + w.y * cam.y + w.z * cam.z < .15 * R) continue;
-    let el = poolB[n]; if (!el) { el = poolB[n] = document.createElement('div'); el.className = 'mibase'; el.innerHTML = `<img alt="" src="${M}36_cuartel_general.svg"><i class="hpb med"><s></s></i>`; unidadesEl.appendChild(el); }
-    n++; const v = w.project(camera); el._id = b.id; el.classList.toggle('obra', !b.ok);
+    let el = poolB[n]; if (!el) { el = poolB[n] = document.createElement('div'); el.className = 'mibase'; el.innerHTML = '<img alt=""><i class="hpb med"><s></s></i>'; unidadesEl.appendChild(el); }
+    n++; const v = w.project(camera), ico = b.ico || M + '36_cuartel_general.svg'; if (el._ico !== ico) el.firstChild.src = el._ico = ico; el._id = b.id; el.classList.toggle('obra', !b.ok);
     el.lastChild.style.display = b.ok ? 'none' : ''; el.lastChild.firstChild.style.width = Math.max(0, Math.min(100, (ahora() - b.ini) / (b.lista - b.ini) * 100)) + '%';
     el.style.left = (v.x + 1) / 2 * W + 'px'; el.style.top = (1 - v.y) / 2 * H + 'px'; el.style.display = '';
   }
@@ -1561,6 +1653,7 @@ const enMarchaE = e => e.estado === 'mov' || e.estado === 'combate';
 function guerra(pais, opts = {}) {
   S.guerra ??= {};
   if (!S.guerra[pais]) {
+    if (S.energia?.[pais]) { aviso(`La guerra corta la energía entre ${SOB.get(S.jugador.pais).nombre} y ${SOB.get(pais)?.nombre} (${fmtMW(Math.abs(S.energia[pais]))})`, 'malo'); delete S.energia[pais]; }
     S.guerra[pais] = { desde: ahora(), ult: -Infinity, ...(opts.inicial ? { inicial: true } : {}), ...(opts.por ? { por: opts.por } : {}) };
     if (S.jugador) {   // atacar a un país en paz empeora la relación; a un aliado o en alto el fuego, mucho más
       const d = diplo(pais), antes = d.estado, traicion = antes === 'alianza' || antes === 'alto';
@@ -1934,7 +2027,7 @@ let firmaInfo = '';
 function refrescaInfo() {
   if ($('info').hidden || !S.sel || !S.jugador) return;
   const C = esMio(S.sel) ? cuentas() : null;
-  const f = [S.sel, Math.floor(soberania(S.sel) * 1000), C ? Math.floor((S.fondos || 0) / 1e8) : '', !!S.guerra?.[S.sel]?.rendido, S.conquistas?.[S.sel] || '', C ? JSON.stringify(C.hoy) : '', firmaSat(S.sel), (S.bases || []).map(b => b.id + b.ok).join(), Object.keys(S.conquistas || {}).length, JSON.stringify(progresoObj())].join('|');
+  const f = [S.sel, Math.floor(soberania(S.sel) * 1000), C ? Math.floor((S.fondos || 0) / 1e8) : '', !!S.guerra?.[S.sel]?.rendido, S.conquistas?.[S.sel] || '', C ? JSON.stringify(C.hoy) : '', firmaSat(S.sel), (S.bases || []).map(b => b.id + b.ok).join(), (S.centrales || []).filter(c => c.ok).length, JSON.stringify(S.energia || {}), Object.keys(S.conquistas || {}).length, JSON.stringify(progresoObj())].join('|');
   if (f === firmaInfo) return;
   const el = $('info'), y = el.scrollTop, prim = !firmaInfo.startsWith(S.sel + '|');
   firmaInfo = f;
@@ -1988,7 +2081,7 @@ function conquistar(pais) {
     E.g.push({ id: ++E.sig, k: e.k, n: e.n, nMax: e.n, hp: e.hp, base: [...base], pos: [...e.pos], lugar: e.lugar, estado: enBase ? 'base' : 'espera', obj: null, objNom: '', radio: 100, mun: c.municion ? e.n * c.municion : undefined });
     E.max += e.n * c.vida; un += e.n;
   }
-  delete S.enemigos[pais]; delete S.guerra[pais];
+  delete S.enemigos[pais]; delete S.guerra[pais]; delete S.energia?.[pais];
   (S.conquistas ??= {})[pais] = yo;
   aplicaConquistas(); iniciarNiebla();
   if ($('reaccion').dataset.a === pais) $('reaccion').hidden = true;
@@ -2252,7 +2345,7 @@ function tickEjercito() {
     const vk = VISION(g.k); if (!vk || g.n <= 0) continue;
     if (!g._mk || angKm(V3(g.pos), V3(g._mk)) > vk / 3) { descubre(V3(g.pos), vk); g._mk = [...g.pos]; }
   }
-  tickEnemigos(E, t, horas); tickSatelites(t); tickBases(t); tickVuelos(t); sigueBlancos(E, t);
+  tickEnemigos(E, t, horas); tickSatelites(t); tickBases(t); tickCentrales(t); tickVuelos(t); sigueBlancos(E, t);
   if (performance.now() - vigT > 1000) { vigT = performance.now(); vigilaSoberania(); tickIA(t); }
   const atac = E.g.filter(g => g.estado === 'atacando' && g.n > 0);
   // Defensa: tus grupos armados que tienen a tiro a un enemigo en combate (o los tiene él a ellos) también combaten
@@ -2590,11 +2683,11 @@ function lanzar(L, p, conf, bl = null, sitio = null) {   // bl: contra una unida
   L = separa(L, Math.min(CANT || Infinity, L.reduce((s, g) => s + g.n, 0)));
   const E = ejercito(), t = ahora(), nombre = bl ? enBlanco(bl, p) : sitio?.nom || nombreLugar(p); let n = 0, llega = 0;
   for (const g of L) {
-    const c = CU[g.k], sale = t + (c.preparacion_h || 0) * 36e5, v = { k: g.k, n: g.n, de: [...g.pos], a: A3(p), sale, llega: sale + Math.max(VUELO_MIN_H, km(g) / c.misil.vuelo_kmh) * 36e5, nombre, pais: sob || null, ...(sob ? { contra: sob } : {}) };
+    const c = CU[g.k], sale = t + prepara(g.k), v = { k: g.k, n: g.n, de: [...g.pos], a: A3(p), sale, llega: sale + Math.max(VUELO_MIN_H, km(g) / c.misil.vuelo_kmh) * 36e5, nombre, pais: sob || null, ...(sob ? { contra: sob } : {}) };
     (S.vuelos ??= []).push(v); n += g.n; llega = Math.max(llega, v.llega);
     E.max -= g.n * c.vida; g.n = 0; g.hp = 0; g._fusion = true;    // se gastan: no cuentan como perdidos
   }
-  aviso(`${fmt(n)} ${n === 1 ? 'misil lanzado' : 'misiles lanzados'} contra ${nombre}: impacto en ${dur((llega - t) / 36e5)}`, L.some(g => CU[g.k].misil.nuclear) ? 'malo' : '');
+  aviso(`${fmt(n)} ${TJ.pausa ? (n === 1 ? 'misil saldrá' : 'misiles saldrán') : n === 1 ? 'misil lanzado' : 'misiles lanzados'} contra ${nombre}${alReanudar()}: impacto en ${dur((llega - t) / 36e5)}`, L.some(g => CU[g.k].misil.nuclear) ? 'malo' : '');
   apuntar(false); SEL.clear(); pintaOrdenes(); dirty = true; snap();
 }
 const VUELO_MIN_H = .3;   // ningún vuelo dura menos de 0,3 h de juego (~7 s reales): que se vea el recorrido
@@ -2782,7 +2875,19 @@ function enemigoEncima(cx, cy, u, empate = true) {
 }
 function unidadEl() {
   const el = document.createElement('div'); el.className = 'ud';
-  el.innerHTML = '<img alt=""><b></b><i class="hpb"><s></s></i><span class="fl"></span>'; unidadesEl.appendChild(el); return el;
+  el.innerHTML = '<img alt=""><b></b><i class="hpb"><s></s></i><span class="mini"></span><span class="fl"></span>'; unidadesEl.appendChild(el); return el;
+}
+// Tira bajo el icono agrupado: qué más hay dentro (uno de cada clase primero; el personal, al final). Sin ella, los aviones
+// de una base quedaban escondidos detrás del icono de los soldados y no había forma de saber que estaban ahí (Miguel)
+const MINI = 4, ORDEN_ICO = Object.keys(ICO);
+function pintaMini(el, k, det) {
+  const ks = k ? [...new Set(det.map(d => d.k))].filter(x => x !== k) : [], clave = ks.length ? k + '|' + ks.sort((a, b) => ORDEN_ICO.indexOf(a) - ORDEN_ICO.indexOf(b)).join() : '';
+  if ((el._mini || '') === clave) return; el._mini = clave;
+  const por = ['aire', 'tierra', 'mar', 'misiles'].map(d => ks.filter(x => DOM_DE[x] === d)), L = [];
+  for (let i = 0; por.some(p => p[i]); i++) for (const p of por) if (p[i]) L.push(p[i]);
+  L.push(...ks.filter(x => DOM_DE[x] === 'personal'));
+  const n = L.length > MINI ? MINI - 1 : L.length;
+  el.children[3].innerHTML = L.slice(0, n).map(x => `<img src="${ICO[x].ico}" alt="">`).join('') + (L.length > n ? `<i>+${L.length - n}</i>` : '');
 }
 function danoEl() {
   const el = document.createElement('div'); el.className = 'dn';
@@ -2795,9 +2900,22 @@ const ORBITAN = new Set(['aviones_combate']), ORBITA_MS = 9000;
 let orbT = 0, orbPrev = 0, ORBITA = false;
 function orbitaAvanza() { const ya = performance.now(); if (TJ && !TJ.pausa) orbT += Math.min(100, ya - (orbPrev || ya)); orbPrev = ya; ORBITA = false; }
 // Patrulla: los grupos que defienden recorren en círculo el radio elegido, a su velocidad (una vuelta en 20 s reales como poco)
+// Los barcos, solo por el agua: el mayor círculo que no toca tierra (0: ninguno, y se quedan en su sitio)
+const R_MAR = new Map();
+function radioMar(c, radio) {
+  const k = c.x.toFixed(4) + ',' + c.y.toFixed(4) + ',' + c.z.toFixed(4) + ',' + radio; if (R_MAR.has(k)) return R_MAR.get(k);
+  const e = new THREE.Vector3(0, 1, 0).cross(c).normalize(); let r = 0;
+  for (const f of [1, .8, .6, .45, .3, .2, .1, .05]) {
+    const km = radio * f, p = c.clone().applyAxisAngle(e, km / RT); if (km < 2) break;
+    let agua = true; for (let i = 0; i < 48 && agua; i++) agua = idAt(...toUV(p.clone().applyAxisAngle(c, i * Math.PI / 24))).z !== 3;
+    if (agua) { r = km; break; }
+  }
+  R_MAR.set(k, r); return r;
+}
 function patrulla(d) {
   if (d.estado !== 'defensa' || d.n <= 0 || !CU[d.k].velocidad_kmh || ES_AA(d.k)) { d._orb = null; return null; }
-  const c = V3(d.pos).normalize(), r = Math.max(2, d.radio || 2), e = new THREE.Vector3(0, 1, 0).cross(c).normalize(), p = c.clone().applyAxisAngle(e, r / RT);
+  const mar = ES_MAR(d.k), c = V3(mar ? enAgua(d.pos) : d.pos).normalize(), r = mar ? radioMar(c, d.radio || 2) : Math.max(2, d.radio || 2); if (!r) { d._orb = null; return null; }
+  const e = new THREE.Vector3(0, 1, 0).cross(c).normalize(), p = c.clone().applyAxisAngle(e, r / RT);
   const w = Math.min(CU[d.k].velocidad_kmh / r, Math.PI * 2 / (20 * K_T / 36e5)), fase = ahora() / 36e5 * w + d.id * 1.7;
   d._orb = [p.clone().applyAxisAngle(c, fase), p.clone().applyAxisAngle(c, fase + .05)]; ORBITA = true;
   return d._orb[0];
@@ -2845,16 +2963,31 @@ function enSuSitio(x, y, dueno, mar) {
   for (const r of [6, 12, 18, 24, 28]) for (let i = 0; i < 12; i++) { const a = x + Math.cos(i * Math.PI / 6) * r, b = y + Math.sin(i * Math.PI / 6) * r; if (ok(a, b)) return [a, b]; }
   return [x, y];
 }
+// Desplazamiento (px) que aparta una flota de la costa para que quepa entera en el agua, el menor posible. Por flota (clave)
+// recuerda el último que le sirvió, para que no dé saltos al avanzar, y, si no hubo ninguno, no lo vuelve a buscar en medio segundo
+const ADENTRO = new Map();
+function marAdentro(huecos, clave) {
+  const va = ([dx, dy]) => cabe(huecos.map(([x, y]) => [x + dx, y + dy]), null, true), m = ADENTRO.get(clave), ya = performance.now();
+  if (m?.s && va(m.s)) return m.s;
+  if (m && !m.s && ya - m.t < 500) return null;
+  let s = null; for (const r of [10, 20, 30]) for (let i = 0; i < 12 && !s; i++) { const p = [Math.cos(i * Math.PI / 6) * r * KI, Math.sin(i * Math.PI / 6) * r * KI]; if (va(p)) s = p; }
+  ADENTRO.set(clave, { s, t: ya }); return s;
+}
 function cabe(huecos, dueno, mar) {
+  if (mar) huecos = huecos.flatMap(([x, y]) => [[x, y], [x - 11 * KI, y], [x + 11 * KI, y], [x, y - 11 * KI], [x, y + 11 * KI]]);   // el barco entero, no solo su centro
   for (const [x, y] of huecos) { const uv = pickUV(x, y); if (!uv) return false; const t = idAt(...uv); if (mar ? t.z === 3 : t.z !== 3 || byId.get(t.o)?.jug !== dueno) return false; }   // tierra de su país (sus aguas no valen) o agua
   return true;
 }
 // Icono agrupado: cuando los de un sitio no caben, uno solo con el total. Al pulsarlo se seleccionan todos (y en el panel de
 // órdenes se elige por tipo): antes solo acercaba el mapa y, con el zoom al máximo, no había forma de darles órdenes (Miguel)
 function pintaPila(el, k, total, x, y, det, w) {
+  // Si solo parte de lo que reúne está seleccionado (los aviones, por ejemplo), enseña eso
+  const S1 = det.filter(d => SEL.has(d.id)), parte = S1.length > 0 && S1.length < det.length;
+  if (parte) { const n = cuenta(S1); k = [...n].sort((a, b) => b[1] * CU[b[0]].vida - a[1] * CU[a[0]].vida)[0][0]; total = S1.reduce((s, d) => s + d.n, 0); }
+  pintaMini(el, k, det);
   const img = el.firstChild; if (img.getAttribute('src') !== ICO[k].ico) img.setAttribute('src', ICO[k].ico); img.style.transform = '';
   el.children[1].textContent = corto(total); el.children[2].style.display = 'none';
-  el.className = 'ud pila' + (det.every(d => SEL.has(d.id)) ? ' sel' : ''); el._info = null; el._pila = { w, det, k };
+  el.className = 'ud pila' + (S1.length ? ' sel' : ''); el._info = null; el._pila = { w, det, k };
   el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.display = '';
 }
 function abrePila(p) { const [lo, la] = uvToLonLat(...toUV(V3(p.w))); animateTo({ lon: lo, lat: la, zoom: Math.min(ZMAX, Math.max(S.zoom * 2.2, 5)) }); }
@@ -2880,6 +3013,17 @@ function sonidoSel() {
   else if (k === 'espias') [0, .08, .16].forEach((d, i) => osc('sine', 900, 0, d, i === 1 ? .09 : .035, .07));                     // morse
   else { ruido(0, .06, .12, 'highpass', 1800); osc('square', 1150, 0, .06, .08, .045, 2500); }                                      // radio: chasquido y pitido
 }
+// Vehículos en marcha o dando vueltas: grados que gira el icono (morro hacia arriba) hacia su rumbo en pantalla. Las tropas,
+// vistas de lado, no giran
+function rumbo(det, W, H) {
+  if (!det.length || !GIRA.has(det[0].k)) return 0;
+  const ang = (a, b) => { const pa = a.clone().multiplyScalar(R + .3).project(camera), pb = b.clone().multiplyScalar(R + .3).project(camera); return Math.atan2(-(pb.y - pa.y) * H, (pb.x - pa.x) * W) * 180 / Math.PI + 90; };
+  const mv = det.find(d => d.ruta?.length && ['ruta', 'mov', 'regreso'].includes(d.estado) && !(d.sale > ahora())), orb = !mv && det.find(d => d._orb)?._orb;
+  if (orb) return ang(orb[0], orb[1]);
+  if (!mv) return 0;
+  const a = V3(mv.pos), b = V3(mv.ruta[0]), r = a.angleTo(b); return r > 1e-7 ? ang(a, a.clone().applyAxisAngle(a.clone().cross(b).normalize(), Math.min(r, .002))) : 0;
+}
+const S1sel = det => det.some(d => SEL.has(d.id));
 function drawUnits(W, H, cam) {
   escalaIconos(); pintaBases(W, H, cam); pintaZonas(W, H, cam);
   let used = 0, usedD = 0, usedE = 0;
@@ -2910,7 +3054,7 @@ function drawUnits(W, H, cam) {
       if (!g.det.has(d.k)) g.det.set(d.k, []);
       g.det.get(d.k).push(d);
     }
-    for (const g of grupos) g.peso = iconos(g);
+    for (const g of grupos) { g.peso = iconos(g); if (g.clave && g.clave !== 'mar' && [...g.t.keys()].every(ES_MAR)) g.fo = JUNTOS; }   // los barcos navegan juntos
     for (let otra = true; otra;) {
       otra = false;
       busca: for (let i = 0; i < grupos.length; i++) for (let j = i + 1; j < grupos.length; j++) {
@@ -2925,48 +3069,42 @@ function drawUnits(W, H, cam) {
     }
     grupos.sort((a, b) => !!a.clave - !!b.clave);   // lo que se mueve, por encima
     for (const g of grupos) {
-      const filas = itemsDe(g);
-      // Si la fila de iconos se sale del país (o del agua, si son barcos), un solo icono con el total hasta que quepa
-      if (!g.clave || g.clave === 'mar') {
-        [g.x, g.y] = enSuSitio(g.x, g.y, byId.get(idAt(...toUV(V3(g.w))).o)?.jug ?? E.pais, g.clave === 'mar');
-        const huecos = []; filas.forEach(({ r, w }, fila) => { let x = g.x - w / 2; for (const it of r) { huecos.push([x + ancho(it) / 2, g.y + fila * FILA]); x += ancho(it); } });
-        if (huecos.length > 1 && !cabe(huecos, byId.get(idAt(...toUV(V3(g.w))).o)?.jug ?? E.pais, g.clave === 'mar')) {
+      let filas = itemsDe(g);
+      // Si la fila de iconos se sale del país (o del agua, si son barcos), un solo icono con el total hasta que quepa.
+      // Los barcos, antes de eso, se juntan; y también se comprueba con los que navegan
+      const barcos = g.clave && [...g.t.keys()].every(ES_MAR);
+      if (!g.clave || barcos) {
+        const dueno = byId.get(idAt(...toUV(V3(g.w))).o)?.jug ?? E.pais; [g.x, g.y] = enSuSitio(g.x, g.y, dueno, barcos);
+        const sitios = () => { const L = [], y = g.y - arriba(g.fo, filas.length); filas.forEach(({ r, w }, fila) => { let x = g.x - w / 2; for (const it of r) { if (!it.vacio) L.push([x + it.w / 2, y + fila * altoFila(g.fo)]); x += it.w; } }); return L; };
+        let cab = filas.length === 1 && filas[0].r.length === 1 || cabe(sitios(), dueno, barcos);
+        if (barcos) for (const fo of [JUNTOS, PRIETOS]) if (!cab && g.fo !== fo) { g.fo = fo; g.res.clear(); filas = itemsDe(g); cab = cabe(sitios(), dueno, true); }
+        if (!cab && barcos) { const l = [...g.det.values()][0]?.[0], s = l && marAdentro(sitios(), l.id); if (s) { g.x += s[0]; g.y += s[1]; cab = true; } }
+        if (!cab) {
           const det = [...g.det.values()].flat(), k = [...g.t.entries()].sort((a, b) => b[1] * CU[b[0]].vida - a[1] * CU[a[0]].vida)[0]?.[0];   // el tipo con más fuerza (vida total)
-          if (k) { const el = pool[used] ??= unidadEl(); used++; ponBandera(el, E.pais); pintaPila(el, k, det.reduce((s, d) => s + d.n, 0), g.x, g.y, det, g.w); el.classList.toggle('mar', g.clave === 'mar'); }
+          if (k) { const el = pool[used] ??= unidadEl(); used++; ponBandera(el, E.pais); pintaPila(el, k, det.reduce((s, d) => s + d.n, 0), g.x, g.y, det, g.w); el.classList.toggle('mar', !!barcos);
+            const gi = rumbo(det.filter(d => d.k === el._pila.k), W, H); if (gi) el.firstChild.style.transform = `rotate(${gi.toFixed(1)}deg)`; if (g.clave && g.clave !== 'mar' && !S1sel(det)) el.classList.add('e-' + det[0].estado); }
           continue;
         }
       }
       filas.forEach(({ r, w }, fila) => {
-        let x = g.x - w / 2;
+        let x = g.x - w / 2; const y = g.y - arriba(g.fo, filas.length) + fila * altoFila(g.fo);
         for (const it of r) {
-          if (it.vacio) { x += ancho(it); continue; }
+          if (it.vacio) { x += it.w; continue; }
           const el = pool[used] ??= unidadEl(); used++;
           const img = el.firstChild, src = ICO[it.k].ico;
           if (img.getAttribute('src') !== src) img.setAttribute('src', src);
           ponBandera(el, E.pais);
           el.children[1].textContent = it.badge;   // globo con la cifra (después van la minibarra de vida y la bandera)
-          // Vehículos en marcha: el icono (morro hacia arriba) gira hacia su rumbo en pantalla
-          const mv = it.info.det.find(d => d.ruta?.length && ['ruta', 'mov', 'regreso'].includes(d.estado) && !(d.sale > ahora()));
-          let giro = 0;
-          const orb = !mv && GIRA.has(it.k) && it.info.det.find(d => d._orb)?._orb;   // las tropas (vistas de lado) no giran
-          if (orb) { const pa = orb[0].clone().multiplyScalar(R + .3).project(camera), pb = orb[1].clone().multiplyScalar(R + .3).project(camera); giro = Math.atan2(-(pb.y - pa.y) * H, (pb.x - pa.x) * W) * 180 / Math.PI + 90; }
-          else if (mv && GIRA.has(it.k)) {
-            const a = V3(mv.pos), b = V3(mv.ruta[0]), ang = a.angleTo(b);
-            if (ang > 1e-7) {
-              const q = a.clone().applyAxisAngle(a.clone().cross(b).normalize(), Math.min(ang, .002));
-              const pa = a.multiplyScalar(R + .3).project(camera), pb = q.multiplyScalar(R + .3).project(camera);
-              giro = Math.atan2(-(pb.y - pa.y) * H, (pb.x - pa.x) * W) * 180 / Math.PI + 90;
-            }
-          }
+          const giro = rumbo(it.info.det, W, H);
           img.style.transform = giro ? `rotate(${giro.toFixed(1)}deg)` : '';
           const gs = it.info.det, est = gs.every(d => d.estado === gs[0].estado) ? gs[0].estado : 'mixto';
-          el._info = it.info; el._pila = null;
-          el.className = 'ud e-' + est + (gs.every(d => SEL.has(d.id)) ? ' sel' : '');
+          el._info = it.info; el._pila = null; pintaMini(el);
+          el.className = 'ud e-' + est + (g.fo === PRIETOS && it !== filas[0].r[0] ? ' sinfl' : '') + (gs.every(d => SEL.has(d.id)) ? ' sel' : '');
           const hp = gs.reduce((s, d) => s + d.hp, 0), hm = gs.reduce((s, d) => s + vidaRef(d), 0), pc = salud(hp, hm);
           const hb = el.children[2]; hb.style.display = CON_ESTADO.has(it.k) || pc < 99.5 || est === 'atacando' ? '' : 'none';
           hb.firstChild.style.width = pc + '%'; hb.className = 'hpb ' + colorSalud(pc);
-          el.style.left = (x + ancho(it) / 2) + 'px'; x += ancho(it);
-          el.style.top = (g.y + fila * FILA) + 'px';
+          el.style.left = (x + it.w / 2) + 'px'; x += it.w;
+          el.style.top = y + 'px';
           el.style.display = '';
         }
       });
@@ -2986,21 +3124,24 @@ function drawUnits(W, H, cam) {
       c.ks.add(e.k); (c.ids[e.k] ??= []).push(e.id); c.hp[e.k] = (c.hp[e.k] || 0) + e.hp; c.hm[e.k] = (c.hm[e.k] || 0) + (e.nMax || e.n) * CU[e.k].vida;
     }
     for (const c of vistos) {
-      if (!c.clave || c.clave === 'mar') [c.x, c.y] = enSuSitio(c.x, c.y, c.pais, c.clave === 'mar');
-      const ks = [...c.ks], pos = ks.map((k, i) => { const fila = Math.floor(i / POR_FILA); return [c.x + (i % POR_FILA - (Math.min(POR_FILA, ks.length - fila * POR_FILA) - 1) / 2) * PASO, c.y + fila * FILA]; });
-      if (ks.length > 1 && (!c.clave || c.clave === 'mar') && !cabe(pos, c.pais, c.clave === 'mar')) {   // no caben: un solo icono, sin cifras (niebla de guerra)
+      const ks = [...c.ks], barcos = c.clave && ks.every(ES_MAR); if (!c.clave || barcos) [c.x, c.y] = enSuSitio(c.x, c.y, c.pais, barcos);
+      const sitios = fo => ks.map((k, i) => { const fila = Math.floor(i / fo.c); return [c.x + (i % fo.c - (Math.min(fo.c, ks.length - fila * fo.c) - 1) / 2) * PASO * fo.f, c.y + fila * altoFila(fo) - arriba(fo, Math.ceil(ks.length / fo.c))]; });
+      let pos = sitios(barcos && c.clave !== 'mar' ? JUNTOS : FORMA), cab = ks.length < 2 || (c.clave && !barcos) || cabe(pos, c.pais, barcos);
+      if (barcos) for (const fo of [JUNTOS, PRIETOS]) if (!cab) cab = cabe(pos = sitios(fo), c.pais, true);   // los barcos, como los tuyos
+      if (!cab && barcos) { const s = marAdentro(pos, c.pais + Object.values(c.ids)[0][0]); if (s) { pos = pos.map(([x, y]) => [x + s[0], y + s[1]]); cab = true; } }
+      if (!cab) {   // no caben: un solo icono, sin cifras (niebla de guerra)
         const el = poolE[usedE] ??= enemigoEl(); usedE++; const k = ks[0];
         if (el.firstChild.getAttribute('src') !== ICO[k].ico) el.firstChild.setAttribute('src', ICO[k].ico);
         el._en = { pais: c.pais, k, ids: Object.values(c.ids).flat(), tipos: Object.entries(c.ids).map(([t, ids]) => [t, ids, c.pais]), w: c.w }; ponBandera(el, c.pais); el.children[2].style.display = 'none'; el.classList.add('pila'); el.classList.toggle('fijado', el._en.ids.some(i => fijos.has(i)));
         el.style.left = c.x + 'px'; el.style.top = c.y + 'px'; el.style.display = ''; continue;
       }
       for (const [i, k] of ks.entries()) {   // en filas de POR_FILA, como las tuyas
-        const fila = Math.floor(i / POR_FILA), x = c.x + (i % POR_FILA - (Math.min(POR_FILA, ks.length - fila * POR_FILA) - 1) / 2) * PASO;
+        const [x, y] = pos[i];
         const el = poolE[usedE] ??= enemigoEl(); usedE++;
         if (el.firstChild.getAttribute('src') !== ICO[k].ico) el.firstChild.setAttribute('src', ICO[k].ico);
         el._en = { pais: c.pais, k, ids: c.ids[k], w: c.w }; el.classList.remove('pila'); el.classList.toggle('fijado', c.ids[k].some(i => fijos.has(i))); ponBandera(el, c.pais);
         const pc = salud(c.hp[k], c.hm[k]); el.children[2].style.display = pc < 99.5 ? '' : 'none'; el.children[2].firstChild.style.width = pc + '%';
-        el.style.left = x + 'px'; el.style.top = c.y + fila * FILA + 'px'; el.style.display = '';
+        el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.display = '';
       }
     }
     // Instalaciones dañadas o destruidas: fuego o cráter y barra de vida
@@ -3034,7 +3175,8 @@ function unidadEn(cx, cy) { // icono bajo el puntero (no captan eventos para no 
   for (const el of pool) {
     if (el.style.display === 'none' || !(el._info || el._pila)) continue;
     const dx = cx - parseFloat(el.style.left), dy = cy - parseFloat(el.style.top), d = Math.hypot(dx, dy);
-    if (Math.abs(dx) > 24 * KI || dy > 24 * KI || dy < -(el.children[1].textContent ? 21 * KI + 17 : 24 * KI)) continue;   // el globo de la cifra también cuenta
+    const m = el._pila && el._mini;   // la tira de tipos también cuenta
+    if (Math.abs(dx) > (m && dy > 18 * KI ? 38 : 24) * KI || dy > (m ? 40 : 24) * KI || dy < -(el.children[1].textContent ? 21 * KI + 17 : 24 * KI)) continue;   // el globo de la cifra también cuenta
     if (d < bd) { bd = d; best = el; }
   }
   return best;
@@ -3063,9 +3205,20 @@ function grupoTecla(n, guardar) {
   if (grupoUlt.n === n && ya - grupoUlt.t < 700) centraEn(sel());
   grupoUlt = { n, t: ya };
 }
+const dondeEsta = g => (g._orb ? g._orb[0].clone() : V3(g.pos)).normalize();
 function centraEn(L) {   // centra el mapa en unos grupos
-  if (!L.length) return; const c = L.reduce((s, g) => s.add(V3(g._orb ? A3(g._orb[0]) : g.pos)), new THREE.Vector3()).normalize(), [lo, la] = uvToLonLat(...toUV(c));
-  animateTo({ lon: lo, lat: la, zoom: Math.max(S.zoom, 7) });
+  if (!L.length) return; const c = L.reduce((s, g) => s.add(dondeEsta(g)), new THREE.Vector3()).normalize(), [lo, la] = uvToLonLat(...toUV(c));
+  verEn(lo, la, Math.max(S.zoom, 7));
+}
+// Encuadra unos grupos: todos a la vista en la zona libre del mapa. Si están repartidos por medio mundo, donde haya más unidades
+function encuadra(L) {
+  if (!L.length) return;
+  const P = L.map(g => [dondeEsta(g), g.n]), LEJOS = deg(20), junto = p => P.filter(([q]) => q.angleTo(p) < LEJOS), peso = l => l.reduce((s, [, n]) => s + n, 0);
+  const J = P.map(([p]) => junto(p)).reduce((a, b) => peso(b) > peso(a) ? b : a);
+  const c = J.reduce((s, [p]) => s.add(p), new THREE.Vector3()).normalize(), r = Math.max(...J.map(([p]) => p.angleTo(c))), [lo, la] = uvToLonLat(...toUV(c));
+  const z = zonaLibre(); if (r < 1e-3) return verEn(lo, la, Math.max(S.zoom, 7), z);
+  const px = Math.max(60, Math.min(z.x1, z.y1 - z.y0) / 2 - 40), a = r * R / px * innerHeight / 2 / Math.tan(deg(FOV / 2));   // altura a la que el radio ocupa esos píxeles
+  verEn(lo, la, Math.max(1.2, Math.min(9, (fitDist() - R) / a)), z);
 }
 // Duración en tiempo de juego, legible («15 min», «5 h», «2 días»), con lo que tarda en tiempo real
 const durJ = h => h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 36 ? `${Math.round(h)} h` : `${fmt(h / 24, h < 240 ? 1 : 0)} días`;
@@ -3075,7 +3228,7 @@ const dur = h => `${durJ(h)} · ${durR(h)} reales`;
 function viaje(g, destino, para = 0) {
   const km = Math.max(0, (g.ruta?.length ? kmRuta(g.pos, g.ruta) : angKm(V3(g.pos), V3(destino))) - para), c = CU[g.k], t = ahora();
   const prep = g.sale > t ? (g.sale - t) / 36e5 : 0, h = prep + km / c.velocidad_kmh;
-  return `${prep ? `preparando salida (${dur(prep)}) · ` : ''}${fmt(km)} km · llega en ${dur(h)}`;
+  return `${prep ? `preparando salida (${dur(prep)}) · ` : TJ.pausa && g.sale >= t ? 'sale al reanudar · ' : ''}${fmt(km)} km · llega en ${dur(h)}`;
 }
 const ESTADO = {
   base: g => `En base · ${g.lugar}${g.origen ? ` (su base: ${g.origen.lugar})` : ''}`, espera: g => g.objNom ? `En posición en ${g.objNom}` : 'En posición',
@@ -3102,7 +3255,7 @@ let TIPO = null, CONJ = new Set();
 const conjunto = () => (S.ejercito?.g || []).filter(g => CONJ.has(g.id) && g.n > 0);
 function tiposPanel() {
   const n = cuenta(conjunto()); if (n.size < 2) return '';
-  return `<div class="tipos" role="group" aria-label="Elegir por tipo"><button data-tipo="" aria-pressed="${!TIPO}">Todos</button>${[...n].map(([k, c]) => `<button data-tipo="${k}" aria-pressed="${TIPO === k}"><img src="${ICO[k].ico}" alt="">${esc(ICO[k].nom)}<b>${corto(c)}</b></button>`).join('')}</div>`;
+  return `<div class="tipos" role="group" aria-label="Elegir por tipo"><button data-tipo="" aria-pressed="${!TIPO}">Todos</button>${[...n].map(([k, c]) => `<button data-tipo="${k}" aria-pressed="${TIPO === k}" title="${esc(ICO[k].nom)}"><img src="${ICO[k].ico}" alt=""><span>${esc(ICO[k].nom)}</span><b>${corto(c)}</b></button>`).join('')}</div>`;
 }
 // soloLista: refresco periódico sin tocar los controles (para no interrumpir si se está moviendo una barra)
 function pintaOrdenes(soloLista) {
@@ -3130,7 +3283,6 @@ function pintaOrdenes(soloLista) {
     : BLANCO ? `Elige cuántas van y ${toca.toLowerCase()} «${soloMisiles ? 'Lanzar' : 'Atacar'}»: irán a por ese blanco y solo le dispararán a él.`
     : soloAA ? 'Disparan solas a los misiles, cazas y helicópteros enemigos que entran en su círculo azul; en marcha, no. Colócalas junto a lo que quieras proteger: cuantas más cubran un sitio, más difícil es que caiga un misil. Se rearman en su base.'
     : sinAtaque.length ? `${sinAtaque.join(', ')} no combaten: no irán al ataque (sí pueden moverse).`   : TACTIL ? 'Mantén pulsado el mapa para moverlas allí (o toca «Mover» y el destino). Tropas y tanques van por carretera; barcos, por mar.' : 'Clic derecho en el mapa para moverlas allí. Tropas y tanques van por carretera; barcos, por mar. pv = puntos de vida; lo mecánico se repara un 20 % al día (los aviones, un 50 % en su base) y lo que llega al 0 % queda destruido.';
-  const sx = ficha.querySelector('.tipos')?.scrollLeft || 0;   // en móvil la fila de tipos se desliza: que no vuelva al principio
   ficha.innerHTML = `${CERRAR}<div class="fi-cab"><img src="${ICO[tipos[0]].ico}" alt=""><div><b>${esc(titulo)}</b><span>${TACTIL ? (L.length === 1 ? 'Mantén pulsado otro grupo para añadirlo' : 'Mantén pulsado un grupo para añadirlo o quitarlo') : L.length === 1 ? 'Grupo seleccionado' : 'Pulsa con ⇧ o ⌘ para añadir o quitar grupos'}</span></div></div>
     ${BLANCO ? `<div class="fija"><img src="${ICO[BLANCO.k].ico}" alt=""><span>Blanco<b>${esc(ICO[BLANCO.k].nom)} de ${esc(SOB.get(BLANCO.pais)?.nombre || '')}</b></span><button data-suelta aria-label="Quitar el blanco">✕</button></div>` : ''}
     ${tiposPanel()}<ul class="og">${listaOrdenes(L)}</ul>
@@ -3147,7 +3299,6 @@ function pintaOrdenes(soloLista) {
     ${soloAA ? '' : `<label class="radio"><span>Radio de defensa</span><input type="range" min="0" max="3" step="0.01" value="${Math.log10(radio)}" data-radio><b>${fmt(radio)} km</b></label>`}
     <p class="note" id="ordNota">${nota}</p>`;
   ficha.hidden = false; ficha.classList.toggle('apunta', !!apuntando && MOVIL.matches);
-  if (sx) ficha.querySelector('.tipos')?.scrollTo(sx, 0);
   if (apuntando && MOVIL.matches) ficha.insertAdjacentHTML('beforeend', '<button class="sec fi-cancela" data-cancela>Cancelar</button>');
 }
 // Opciones de «Volver a base»: la más cercana, la de origen o un traslado a otra
@@ -3165,7 +3316,7 @@ ficha.addEventListener('change', e => {
   if ('tras' in t.dataset && t.value) { const b = [...new Set(sel().map(g => DOM_DE[g.k]))].flatMap(misBases).find(b => b.id === t.value); if (b) volverABase(b); }
   if ('vuelta' in t.dataset) { for (const g of sel()) g.vuelta = t.value; S.vuelta = t.value; snap(); }
 });
-function apuntar(modo) { apuntando = modo || false; canvas.classList.toggle('apunta', !!apuntando); if (!apuntando) ficha.classList.remove('apunta'); }
+function apuntar(modo) { apuntando = modo || false; if (apuntando !== 'construir') CONSTR = null; pintaObra(); canvas.classList.toggle('apunta', !!apuntando); if (!apuntando) ficha.classList.remove('apunta'); }
 // Nombre de un punto: la ciudad de ese país más cercana a menos de 80 km, o el país / las aguas
 function nombreLugar(p) {
   const o = byId.get(idAt(...toUV(p)).o), pais = o && SOB.get(o.jug)?.nombre; let best = null, bd = 80;
@@ -3343,8 +3494,8 @@ function ordenar(o, extra, conf, bl = null, sitio = null) {
   const rutaDe = g => (rutas.get(g._orig ?? g.id) || []).map(p => [...p]);
   const enBase = g => angKm(V3(g.pos), V3(g.base)) < 1;
   // Preparación antes de salir, salvo que el grupo ya estuviera en marcha (cambiar de destino no lo detiene)
-  const enMarcha = new Set(L.filter(g => ['mov', 'ruta', 'regreso'].includes(g.estado) && !(g.sale > ahora())).map(g => g.id));
-  const sale = g => { if (!enMarcha.has(g.id)) g.sale = ahora() + (CU[g.k].preparacion_h || 0) * 36e5; };
+  const enMarcha = new Set(L.filter(enViaje).map(g => g.id));
+  const sale = g => { if (!enMarcha.has(g.id)) g.sale = ahora() + prepara(g.k); };
   if (o === 'defensa' || o === 'oculto') for (const g of L) { delete g.blanco; delete g.contra; }
   if (o === 'defensa') for (const g of L) { g.estado = 'defensa'; g.radio = ES_AA(g.k) ? CU[g.k].alcance_km : S.radioDef || 100; g.obj = null; }
   if (o === 'oculto') { const todos = L.every(g => g.estado === 'oculto'); for (const g of L) { g.estado = todos ? (enBase(g) ? 'base' : 'espera') : 'oculto'; g.obj = null; } }
@@ -3354,7 +3505,7 @@ function ordenar(o, extra, conf, bl = null, sitio = null) {
     for (const g of salen) { const tr = tras.get(g._orig ?? g.id) || tras.get(g.id); if (tr) { rumboABase(g, { b: tr.b, ruta: tr.ruta.map(p => [...p]) }, true, PREP(g)); continue; } g.ruta = rutaDe(g); g.estado = ataque ? 'ruta' : 'mov'; g.obj = A3(p); g.objNom = nom; g._cerca = null; g._sob = null; sale(g); if (ataque) g.contra = paisDe(p) || null; else delete g.contra;
       const e = metas.get(g._orig ?? g.id); if (e) { g.obj = [...e.pos]; g.objNom = nomBlanco(bl); g.blanco = { pais: bl.pais, k: bl.k, ids: [...bl.ids], id: e.id, lugar: sitioDe(bl.pais, V3(e.pos)) }; } else delete g.blanco; }
     const u = salen.reduce((s, g) => s + g.n, 0);
-    if (u) aviso(`${fmt(u)} ${u === 1 ? 'unidad sale' : 'unidades salen'} ${ataque ? 'a atacar' : 'hacia'} ${nom}${tras.size ? ` (nueva base: ${[...tras.values()][0].b.nombre})` : ''}`);
+    if (u) aviso(`${fmt(u)} ${u === 1 ? 'unidad sale' : 'unidades salen'} ${ataque ? 'a atacar' : 'hacia'} ${nom}${alReanudar()}${tras.size ? ` (nueva base: ${[...tras.values()][0].b.nombre})` : ''}`);
     apuntar(false);
   }
   for (const m of motivos) aviso(`Sin ruta · ${m}`, 'malo');
@@ -3420,7 +3571,7 @@ function atacantes(b) {
       const r = rutaBlanco(x.g, x.e); if (!r.ruta) continue;
       x.km = kmRuta(x.g.pos, r.ruta); x.h = Math.max(0, x.km - CU[x.g.k].alcance_km * .8) / CU[x.g.k].velocidad_kmh;
     }
-    x.h += CU[x.g.k].preparacion_h || 0; L.push(x);
+    x.h += prepara(x.g.k) / 36e5; L.push(x);
   }
   return L.sort((a, b) => a.h - b.h);
 }
@@ -3469,6 +3620,12 @@ function pintaInst() {
     instF.innerHTML = `${CERRAR}<b class="if-t">${esc(nu.nombre)}</b><span class="if-s">${NU_NOM[nu.icono]}${pn ? ' · ' + esc(pn) : ''}</span><p class="if-n">${esc(nu.detalle)}</p>`;
     instF.hidden = false; return;
   }
+  const cen = miCentral(instId);
+  if (cen && !cen.ok) {
+    instF.innerHTML = `${CERRAR}<b class="if-t">${esc(EN_NOM[cen.t])} de ${esc(cen.nombre)}</b><span class="if-s">En obras · ${esc(SOB.get(cen.pais)?.nombre || '')}</span><i class="pg"><s style="width:${progPedido({ t0: cen.ini, llega: cen.lista })}%"></s></i>
+      <p class="if-n">${fmtMW(cen.mw)} · lista en ${dur(Math.max(0, cen.lista - ahora()) / 36e5)}</p>`;
+    instF.hidden = false; return;
+  }
   const inf = instInfo(instId), r = S.danos?.[instId], hp = r ? r.hp : inf.max, p = salud(hp, inf.max);
   const est = hp <= 0 ? 'Destruida: no se puede reparar' : !r ? 'Intacta'
     : ahora() - (r.ult || 0) < 864e5 ? 'Dañada · bajo ataque: la reparación empieza tras un día sin daños' : 'Dañada · reparándose un 20 % al día';
@@ -3476,6 +3633,7 @@ function pintaInst() {
   instF.innerHTML = `${CERRAR}<b class="if-t">${esc(inf.nombre)}</b><span class="if-s">${esc(inf.tipo)}${pais ? ' · ' + esc(pais) : ''}</span>
     ${barraSalud(hp, inf.max)}<p class="if-n">${fmt(Math.max(0, Math.round(hp)))} / ${fmt(inf.max)} puntos de vida · ${esc(est)}</p>
     ${nu ? `<p class="if-n">${esc(nu.detalle)}</p>` : ''}
+    ${instId[0] === 'e' ? `<p class="if-n">${fmtMW(PLANTS[+instId.slice(1)].mw)}${esMio(inf.sob) && hp > 0 ? ` · aporta ${musd(PLANTS[+instId.slice(1)].mw * hp / inf.max * ECO.usd_por_mw)} al año a tu presupuesto` : ''}</p>` : ''}
     ${inf.arma ? `<p class="if-n">Defensa antiaérea: ${fmt(inf.arma.ataque)} × ${inf.arma.disparos_dia} al día, ${inf.arma.alcance_km} km</p>` : ''}`;
   instF.hidden = false;
 }
@@ -3498,23 +3656,33 @@ instF.addEventListener('click', e => {
 });
 instF.addEventListener('click', e => { if (e.target.closest('.cerrar')) return cerrarInst(); const c = e.target.closest('[data-crear]'); if (c) { abreTienda(c.dataset.crear); cerrarInst(); } });
 
+const gruposDe = k => (S.ejercito?.g || []).filter(g => g.n > 0 && (!k || g.k === k));   // tus grupos vivos (de un tipo o todos)
+const FZ_AB = new Set();   // tipos con la lista de sus grupos desplegada
+const FLECHA = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function filasGr(L) {
+  return L.map(g => `<li data-g="${g.id}" class="${SEL.has(g.id) ? 'sel' : ''}"><img src="${ICO[g.k].ico}" alt=""><span><b>${esc(nomU(g.k, g.n))} · ${fmt(g.n)}</b><i>${esc(ESTADO[g.estado] ? ESTADO[g.estado](g).split(' · ').slice(0, g.estado === 'base' ? 2 : 1).join(' · ') : g.lugar)}</i></span></li>`).join('');
+}
 function pintaFuerzas() {
   const n = S.jugador && SOB.get(S.jugador.pais);
   if (!n) { $('fuerzas').innerHTML = '<p class="note">Confirma tu país en «Nueva partida» para ver tus fuerzas armadas.</p>'; return; }
   const pw = power(n);
-  const GR = (S.ejercito?.g || []).filter(g => g.n > 0).sort((a, b) => (a.estado === 'base') - (b.estado === 'base') || a.k.localeCompare(b.k));
-  const listaGr = GR.length ? `<h4>Tus grupos · ${GR.length}</h4><ul class="fz-g">${GR.slice(0, 80).map(g => `<li data-g="${g.id}" class="${SEL.has(g.id) ? 'sel' : ''}"><img src="${ICO[g.k].ico}" alt=""><span><b>${esc(nomU(g.k, g.n))} · ${fmt(g.n)}</b><i>${esc(ESTADO[g.estado] ? ESTADO[g.estado](g).split(' · ')[0] : g.lugar)}</i></span></li>`).join('')}</ul>${GR.length > 80 ? `<p class="note">y ${GR.length - 80} grupos más</p>` : ''}` : '';
+  const fuera = gruposDe().filter(g => g.estado !== 'base').sort((a, b) => a.k.localeCompare(b.k)), C = cuentas()?.hoy;
+  const listaGr = fuera.length ? `<h4>Fuera de su base · ${fuera.length}</h4><ul class="fz-g">${filasGr(fuera.slice(0, 40))}</ul>${fuera.length > 40 ? `<p class="note">y ${fuera.length - 40} grupos más</p>` : ''}` : '';
+  const cifra = k => DOM_DE[k] && C ? C[k] || 0 : activo(n, k), toca = TACTIL ? 'Toca' : 'Pulsa';   // las que tienes ahora: con lo comprado y sin lo perdido
   $('fuerzas').innerHTML = `<div class="fz-cab"><b>Fuerzas armadas de ${esc(n.nombre)}</b>
     <span>${n.gasto_militar_usd ? `Gasto en defensa: ${fmt(n.gasto_militar_usd / 1e9, 1)} mil M$${n.gasto_militar_pct_pib != null ? ` · ${fmt(n.gasto_militar_pct_pib, 1)} % del PIB` : ''}` : 'Sin dato de gasto en defensa'}</span>
     <div class="fz-pw"><div class="meter"><i style="width:${pw}%"></i></div><span>Poder ${pw}/100</span></div></div>
     ${ACTIVOS.map(([grupo, lista]) => {
-      const tiene = lista.filter(([k]) => activo(n, k) > 0);
-      return tiene.length ? `<h4>${grupo}</h4><ul>${tiene.map(([k, nom, ico]) => DOM_DE[k]
-        ? `<li><label title="Mostrar en el mapa"><img src="${ico}" alt="" loading="lazy"><span>${nom}</span><b>${fmt(activo(n, k))}</b><input type="checkbox" class="sw" data-k="${k}" ${S.uOff[k] ? '' : 'checked'} aria-label="Mostrar ${nom} en el mapa"></label></li>`
-        : `<li><img src="${ico}" alt="" loading="lazy"><span>${nom}</span><b>${fmt(activo(n, k))}</b></li>`).join('')}</ul>` : '';
+      const tiene = lista.filter(([k]) => cifra(k) > 0 || activo(n, k) > 0);
+      return tiene.length ? `<h4>${grupo}</h4><ul>${tiene.map(([k, nom, ico]) => {
+        if (!DOM_DE[k]) return `<li class="fz-t"><span class="fz-b"><img src="${ico}" alt="" loading="lazy"><span>${nom}</span><b>${fmt(cifra(k))}</b></span></li>`;
+        const L = gruposDe(k), ab = FZ_AB.has(k) && L.length, off = S.uOff[k];
+        return `<li class="fz-t${off ? ' off' : ''}${L.length && L.every(g => SEL.has(g.id)) ? ' sel' : ''}"><button class="fz-b" data-tipo="${k}" ${L.length ? '' : 'disabled'} title="Seleccionar y ver en el mapa"><img src="${ico}" alt="" loading="lazy"><span>${nom}${off ? '<i>Oculto en el mapa</i>' : ''}</span><b>${fmt(cifra(k))}</b></button>
+          <button class="fz-v" data-ab="${k}" ${L.length ? '' : 'disabled'} aria-expanded="${!!ab}" aria-label="${nom}: dónde están" title="Dónde están">${FLECHA}</button><input type="checkbox" class="sw" data-k="${k}" ${off ? '' : 'checked'} aria-label="Mostrar ${nom} en el mapa" title="Mostrar en el mapa"></li>${ab ? `<li class="fz-s"><ul class="fz-g">${filasGr(L)}</ul></li>` : ''}`;
+      }).join('')}</ul>` : '';
     }).join('') || '<p class="note">Tu país no tiene fuerzas armadas registradas.</p>'}
     ${listaGr}
-    <p class="note">Pulsa un grupo para seleccionarlo y verlo en el mapa (⇧ para añadirlo). Los interruptores muestran u ocultan cada tipo en el mapa. Solo tú conoces estas cifras. Material indicativo (IISS y Wikipedia, 2020-2025); espías: 1 por cada millón de habitantes.</p>`;
+    <p class="note">${toca} un tipo para seleccionar todas sus unidades y verlas en el mapa${TACTIL ? '' : ' (⇧ para añadirlas)'}; la flecha enseña dónde está cada grupo y el interruptor las muestra u oculta en el mapa. Solo tú conoces estas cifras. Material indicativo (IISS y Wikipedia, 2020-2025); espías: 1 por cada millón de habitantes.</p>`;
 }
 $('leg').innerHTML = EN_TIPOS.map((n, t) => `<button class="chip" data-t="${t}" aria-pressed="${S.enT[t]}"><span class="dot" style="background:${EN_COL[t]}"></span>${n}</button>`).join('');
 $('leg').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; const t = +b.dataset.t; S.enT[t] = !S.enT[t]; b.setAttribute('aria-pressed', S.enT[t]); applyCam(); };
@@ -3597,8 +3765,8 @@ function confirmar(conf) {
   }
   S.jugador = { nombre: nom, pais: S.sel };
   try { localStorage.setItem('gw.nombre', nom); } catch {}
-  iniciarTiempo(null); S.vistos = []; S.enemigos = {}; S.danos = {}; S.ejercito = null; S.guerra = {}; S.conquistas = {}; S.milMax = {}; S.derrota = false; S.fondos = null; S.pedidos = []; S.sats = []; S.vistosPais = []; S.bases = []; S.ultimatos = []; S.vuelos = []; S.impactos = []; S.represalias = []; S.victoria = null; S.grupos = {}; DEST = {}; TI_BASE = null; $('reaccion').hidden = true; S.diplo = {}; S.diploSel = null;
-  aplicaConquistas(); iniciarNiebla(); S.diploIni = false; iniciarDiplomacia();
+  iniciarTiempo(null); S.vistos = []; S.enemigos = {}; S.danos = {}; S.ejercito = null; S.guerra = {}; S.conquistas = {}; S.milMax = {}; S.derrota = false; S.fondos = null; S.pedidos = []; S.sats = []; S.vistosPais = []; S.bases = []; S.centrales = []; S.energia = {}; S.ultimatos = []; S.vuelos = []; S.impactos = []; S.represalias = []; S.victoria = null; S.grupos = {}; DEST = {}; TI_BASE = null; $('reaccion').hidden = true; S.diplo = {}; S.diploSel = null;
+  reponCentrales(); aplicaConquistas(); iniciarNiebla(); S.diploIni = false; iniciarDiplomacia();
   pintaYo(); modoPartida('fin'); select(S.sel, true); dirty = true; LOG.length = 0; logNuevos = 0; pintaRegBtn(); tomaPartida();
   try { if (!localStorage.getItem('gw.tuto')) setTimeout(() => tutorial(true, 0), 1500); } catch {}
 }
@@ -3720,7 +3888,15 @@ function mwEnPie(pais) {
   let mw = 0; PLANTS.forEach((p, i) => { if (p.sob === pais) { const r = S.danos?.['e' + i]; mw += r ? p.mw * Math.max(0, r.hp) / r.max : p.mw; } });
   mwCache.set(pais, { t: ya, mw }); return mw;
 }
-const aporteCentrales = pais => mwEnPie(pais) * ECO.usd_por_mw;
+// Capacidad de la que dispone un país: sus centrales en pie, más la que le transfieren por acuerdo y menos la que cede.
+// S.energia[país] = MW que te transfiere ese país (> 0) o que le transfieres tú (< 0); se pacta en Diplomacia
+function mwNeto(pais) {
+  const yo = S.jugador?.pais, E = S.energia || {}, mw = mwEnPie(pais); if (!yo) return mw;
+  if (pais !== yo) return Math.max(0, mw - (E[pais] || 0));
+  return Math.max(0, Object.entries(E).reduce((s, [p, v]) => s + (v > 0 ? Math.min(v, mwEnPie(p)) : v), mw));   // nadie transfiere más de lo que le queda en pie
+}
+const fmtMW = mw => mw >= 1000 ? `${fmt(mw / 1000, mw < 1e5 && mw % 1000 ? 1 : 0)} GW` : `${fmt(mw)} MW`;
+const aporteCentrales = pais => mwNeto(pais) * ECO.usd_por_mw;
 const aporteConquistas = (pais, t = ahora()) => Object.keys(S.conquistas || {}).reduce((s, p) => s + (duenoDe(p) === pais ? presupuestoPropio(p, t) : 0), 0);
 // Presupuesto anual de defensa, en dólares, en la fecha t: el propio, el de los países conquistados y lo que aportan las centrales
 const presupuesto = (pais, t = ahora()) => presupuestoPropio(pais, t) + aporteConquistas(pais, t) + (TJ ? aporteCentrales(pais) : 0);
@@ -3780,14 +3956,24 @@ function destinos(k) {
   const L = misBases(DOM_DE[k]), el = (DEST[k] || []).map(id => L.find(b => b.id === id)).filter(Boolean); if (el.length) return el;
   const b = L.find(b => b.id === TI_BASE) || L[0]; return b ? [b] : [];
 }
-function abreTienda(base = null) { TI_BASE = base; if (base) DEST = {}; $('tienda').hidden = false; pintaTienda(); pintaEnCamino(); }
+function abreTienda(base = null, energia = false) { TI_BASE = base; if (base) DEST = {}; $('tienda').hidden = false; pintaTienda(); pintaEnCamino(); if (energia) verCentrales(); }
+const verCentrales = () => $('tCen')?.scrollIntoView({ block: 'start' });
+// Centrales eléctricas: no llegan a una base, se construyen en el punto del mapa que elijas
+function centralesHTML() {
+  const f = S.fondos || 0, ce = COMB.instalaciones.central_electrica;
+  return `<h3 id="tCen">Centrales eléctricas</h3>
+    <p class="note">Eliges en el mapa dónde construirlas, en tu país o en uno conquistado. Suben tu presupuesto, tu soberanía y la capacidad que puedes transferir en Diplomacia.</p>
+    <ul class="ti-l ti-cen">${CEN.tipos.map((T, i) => `<li data-cen="${i}"><img src="${enIco(T.tipo)}" alt=""><div class="ti-n"><b>${EN_NOM[T.tipo]}</b><span>${fmtMW(T.mw)} · obra ${dur(T.construccion_h)}</span>
+      <span>+${musd(T.mw * ECO.usd_por_mw)} al año · vida ${fmt((ce.vida_base + ce.vida_por_mw * T.mw) * (T.tipo === NUC ? ce.nuclear_x : 1))}</span></div>
+      <button class="pri" data-construir="${i}" ${T.precio_musd * 1e6 > f ? 'disabled' : ''} aria-label="Construir ${minus(EN_NOM[T.tipo])}: ${musd(T.precio_musd * 1e6)}">${musd(T.precio_musd * 1e6)}</button></li>`).join('')}</ul>`;
+}
 const txtDest = D => D.length > 2 ? `${D.length} lugares` : D.map(b => b.nombre).join(' y ');
 const TIENDA_GRUPOS = [['Defensa antiaérea', ['baterias_antiaereas']], ['Misiles', ['srbm', 'srbm_racimo', 'mrbm', 'irbm', 'nuclear_tactico', 'nuclear_medio', 'cabezas_nucleares', 'termonuclear']], ['Personal', ['efectivos_activos', 'reservistas', 'paramilitares', 'espias']], ['Tierra', ['tanques']], ['Aire', ['aviones_combate', 'helicopteros_ataque', 'drones']],
   ['Mar', ['corbetas', 'fragatas', 'destructores', 'cruceros', 'buques_anfibios', 'submarinos_convencionales', 'submarinos_nucleares', 'portaaviones']]];
 function pintaTienda() {
   const el = $('tienda'), yo = S.jugador?.pais; if (el.hidden || !yo) return;
   const P = presupuesto(yo), f = S.fondos || 0, deBase = S.bases?.find(b => b.id === TI_BASE), cants = {};
-  for (const li of el.querySelectorAll('.ti-l li')) cants[li.dataset.k] = li.querySelector('[data-cant]')?.value;   // no perder lo que estés escribiendo
+  for (const li of el.querySelectorAll('.ti-l li[data-k]')) cants[li.dataset.k] = li.querySelector('[data-cant]')?.value;   // no perder lo que estés escribiendo
   const fila = k => {
     const T = TIENDA[k], c = CU[k], D = destinos(k), b = D[0], lote = T.lote, coste = lote * T.precio_musd * 1e6;
     return `<li data-k="${k}"><img src="${ICO[k].ico}" alt=""><div class="ti-n"><b>${esc(ICO[k].nom)}</b>
@@ -3799,30 +3985,33 @@ function pintaTienda() {
       ${TI_AB === k ? `<div class="ti-ch">${[...new Set([...D, ...misBases(DOM_DE[k]).filter(b => b.id[0] === 'b'), ...misBases(DOM_DE[k])])].slice(0, 60).map(b => `<label><input type="checkbox" data-lugar="${b.id}" ${D.includes(b) ? 'checked' : ''}>${esc(b.nombre)}</label>`).join('')}</div>` : ''}</li>`;
   };
   const ySc = el.scrollTop, yCh = el.querySelector('.ti-ch')?.scrollTop;
-  el.innerHTML = `${CERRAR}<h2>Tienda militar</h2>
+  el.innerHTML = `${CERRAR}<h2>Tienda</h2>
     ${deBase ? `<p class="note">Creando en <b>${esc(deBase.nombre)}</b>${deBase.mar ? '' : ' (sin puerto: los barcos van a tu puerto principal)'}. <button class="ti-x" data-nobase>Volver a la entrega normal</button></p>` : ''}
     <div class="ti-fondos"><div><span>Fondos disponibles</span><b id="tFondos">${musd(f)}</b></div>
-      <div><span>Presupuesto de defensa ${anioDe(ahora())}</span><b>${musd(P)}</b><i>+${fmt(ECO.crecimiento_anual * 100)} % cada año · ingresas ${musd(P / 365.2425)} al día de juego</i></div></div>
+      <div><span>Presupuesto de defensa ${anioDe(ahora())}</span><b>${musd(P)}</b><i>+${fmt(ECO.crecimiento_anual * 100)} % cada año · ingresas ${musd(P / 365.2425)} al día de juego</i></div>
+      <div class="ti-en"><span>Centrales eléctricas · ${fmtMW(Math.round(mwNeto(yo)))}</span><b>${musd(aporteCentrales(yo))} al año</b><button class="sec" data-vercen>Construir</button></div></div>
     ${TIENDA_GRUPOS.map(([tit, ks]) => `<h3>${tit}</h3><ul class="ti-l">${ks.filter(k => TIENDA[k]).map(fila).join('')}</ul>`).join('')}
+    ${centralesHTML()}
     <div id="tPedidos">${pedidosHTML()}</div>`;
   el.scrollTop = ySc; if (yCh && el.querySelector('.ti-ch')) el.querySelector('.ti-ch').scrollTop = yCh;
   refrescaTienda();
 }
 function pedidosHTML() {
-  const L = S.pedidos || []; if (!L.length) return '';
+  const obras = enObras(), L = [...(S.pedidos || []), ...obras]; if (!L.length) return '';
   const t = ahora();
-  return `<h3>En camino</h3><ul class="ti-ped">${L.map(p => filaPedido(p, t)).join('')}</ul>`;
+  return `<h3>${obras.length ? (S.pedidos?.length ? 'En camino y en obras' : 'En obras') : 'En camino'}</h3><ul class="ti-ped">${L.map(p => filaPedido(p, t)).join('')}</ul>`;
 }
 // Progreso de un pedido (0-100), desde que se compró hasta que llega; los anteriores a esto no guardaban la compra
 const progPedido = (p, t = ahora()) => { const t0 = p.t0 ?? p.llega - (TIENDA[p.k]?.entrega_h || 1) * 36e5; return Math.max(0, Math.min(100, (t - t0) / Math.max(1, p.llega - t0) * 100)); };
-const filaPedido = (p, t) => `<li><img src="${ICO[p.k].ico}" alt=""><div><span>${fmt(p.n)} ${esc(nomUds(p.k, p.n))} → ${esc(p.base)}</span><i class="pg"><s style="width:${progPedido(p, t)}%"></s></i></div><b>${durJ(Math.max(0, (p.llega - t) / 36e5))}</b></li>`;
+const enObras = () => (S.jugador && S.centrales || []).filter(c => !c.ok).map(c => ({ ico: enIco(c.t), txt: `${EN_NOM[c.t]} en ${c.nombre}`, t0: c.ini, llega: c.lista }));   // con la forma de un pedido
+const filaPedido = (p, t) => `<li><img src="${p.ico || ICO[p.k].ico}" alt=""><div><span>${p.txt ? esc(p.txt) : `${fmt(p.n)} ${esc(nomUds(p.k, p.n))} → ${esc(p.base)}`}</span><i class="pg"><s style="width:${progPedido(p, t)}%"></s></i></div><b>${durJ(Math.max(0, (p.llega - t) / 36e5))}</b></li>`;
 // Con la tienda cerrada, los pedidos en camino se ven en una tarjeta bajo la barra (pulsarla abre la tienda)
 let enCaminoX = -Infinity;   // fecha de juego en que se ocultó con la ✕
 function pintaEnCamino() {
-  const el = $('enCamino'), L = (S.jugador && S.pedidos) || [];
+  const el = $('enCamino'), obras = enObras(), L = [...(S.jugador && S.pedidos || []), ...obras];
   if (!L.length || !$('tienda').hidden || !L.some(p => p.t0 > enCaminoX)) { el.hidden = true; return; }   // con la ✕, oculto hasta el próximo pedido
   const t = ahora(), ord = [...L].sort((a, b) => a.llega - b.llega);
-  el.innerHTML = `<button class="sx" aria-label="Ocultar los pedidos en camino" title="Ocultar hasta el próximo pedido">${XS}</button><b>En camino <em>${L.length}</em></b><ul class="ti-ped">${ord.slice(0, 4).map(p => filaPedido(p, t)).join('')}</ul>${L.length > 4 ? `<span class="mas">y ${L.length - 4} más · abre la tienda</span>` : ''}`;
+  el.innerHTML = `<button class="sx" aria-label="Ocultar los pedidos en camino" title="Ocultar hasta el próximo pedido">${XS}</button><b>${obras.length === L.length ? 'En obras' : 'En camino'} <em>${L.length}</em></b><ul class="ti-ped">${ord.slice(0, 4).map(p => filaPedido(p, t)).join('')}</ul>${L.length > 4 ? `<span class="mas">y ${L.length - 4} más · abre la tienda</span>` : ''}`;
   el.hidden = false;
 }
 $('enCamino').addEventListener('click', e => { if (e.target.closest('.sx')) { enCaminoX = ahora(); $('enCamino').hidden = true; return; } abreTienda(); });
@@ -3831,7 +4020,8 @@ $('enCamino').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key 
 function refrescaTienda() {
   const el = $('tienda'); if (el.hidden) return;
   const f = S.fondos || 0; $('tFondos').textContent = musd(f); $('tPedidos').innerHTML = pedidosHTML();
-  for (const li of el.querySelectorAll('.ti-l li')) {
+  for (const b of el.querySelectorAll('[data-construir]')) b.disabled = CEN.tipos[b.dataset.construir].precio_musd * 1e6 > f;
+  for (const li of el.querySelectorAll('.ti-l li[data-k]')) {
     const k = li.dataset.k, T = TIENDA[k], n = udsDe(T, li.querySelector('[data-cant]').value), coste = n * T.precio_musd * 1e6, b = li.querySelector('[data-comprar]');
     b.textContent = musd(coste); if (!b.title) b.disabled = coste > f;
   }
@@ -3841,6 +4031,8 @@ $('tienda').addEventListener('click', e => {
   if (e.target.closest('.cerrar')) { $('tienda').hidden = true; pintaEnCamino(); return; }
   const d = e.target.closest('[data-dest]'); if (d) { TI_AB = TI_AB === d.dataset.dest ? null : d.dataset.dest; pintaTienda(); return; }
   if (e.target.closest('[data-nobase]')) { TI_BASE = null; pintaTienda(); return; }
+  if (e.target.closest('[data-vercen]')) return verCentrales();
+  const ob = e.target.closest('[data-construir]'); if (ob) return empiezaCentral(+ob.dataset.construir);
   const b = e.target.closest('[data-comprar]'); if (!b) return;
   comprar(b.dataset.comprar, udsDe(TIENDA[b.dataset.comprar], b.closest('li').querySelector('[data-cant]').value));
 });
@@ -4027,11 +4219,78 @@ function accionDiplo(pais, a) {
   if (a === 'guerra') { if (S.guerra?.[pais]) return; aviso(`Has declarado la guerra a ${n}`, 'malo'); guerra(pais); enviaDiplo(pais, `${SOB.get(S.jugador.pais).nombre} declara la guerra a ${n}.`); }
   else if (a === 'romper') { if (d.estado !== 'alianza') return; d.estado = 'paz'; d.rel = Math.max(-100, d.rel - 30); hecho(pais, 'ruptura_yo'); enviaDiplo(pais, `${SOB.get(S.jugador.pais).nombre} rompe su alianza con ${n}.`); }
 }
+// --- Energía: transferir capacidad eléctrica a un país o exigirle la suya (Miguel) ---
+// El acuerdo queda en S.energia (MW; > 0 los recibes, < 0 los cedes) y cuenta en el presupuesto (mwNeto). Decide el juego, no el
+// texto: vale igual con Claude y sin él. En guerra no hay intercambio, y si estalla una se cortan los acuerdos con ese país
+const ENERG = COMB.energia;
+let EN_ABRE = null;   // 'dar' | 'pedir': cantidades a la vista
+const cedida = () => Object.values(S.energia || {}).reduce((s, v) => s + Math.max(0, -v), 0);
+// Relación que se gana por ceder «mw» a un país: mucho al principio y cada vez menos, según el tamaño de su red
+const relEnergia = (pais, mw) => Math.round(ENERG.rel_max * (1 - Math.exp(-mw / (ENERG.rel_mw + ENERG.rel_parte * mwEnPie(pais)))));
+const topeEnergia = (pais, que) => { const ya = S.energia?.[pais] || 0;
+  return que === 'dar' ? Math.min(mwEnPie(S.jugador.pais) * ENERG.max_transferir - cedida(), Math.max(1000, mwEnPie(pais)) + Math.min(0, ya)) : mwEnPie(pais) * ENERG.max_exigir - Math.max(0, ya); };
+const cantidades = (pais, que) => ENERG.escalones_mw.filter(x => x <= topeEnergia(pais, que)).slice(-4);
+// ¿Cede un país lo que le exiges? Pesan la relación, la alianza, quién es más fuerte, tus conquistas, lo castigado que esté y
+// la parte de su red que le pides
+function cedeEnergia(pais, mw) {
+  const d = diplo(pais), P = MOTOR.perfil(pais), yo = S.jugador.pais, parte = (Math.max(0, S.energia?.[pais] || 0) + mw) / Math.max(1, mwEnPie(pais));
+  if (parte > ENERG.max_exigir + 1e-6) return false;
+  return d.rel * .5 + (d.estado === 'alianza' ? 25 : 0) + (power(SOB.get(yo)) - power(SOB.get(pais))) * .6 + Math.min(20, Object.values(S.conquistas || {}).filter(x => x === yo).length * 10)
+    + (1 - soberania(pais)) * 60 - (P.orgullo ?? .5) * 25 - (P.riv.includes(yo) ? 15 : 0) - (d.traicion ? 15 : 0) - parte * 180 >= 0;
+}
+function energiaDiplo(pais, que, mw = 0) {
+  const yo = S.jugador?.pais, est = estadoDiplo(pais); if (!yo || diploOcupado || !['paz', 'alto', 'alianza'].includes(est)) return;
+  const d = diplo(pais), n = SOB.get(pais).nombre, E = S.energia ??= {}, ya = E[pais] || 0, usd = musd(mw * ECO.usd_por_mw), di = txt => d.msgs.push({ de: 'yo', txt, t: ahora() });
+  let caso, rel, menos;
+  if (que === 'dar') {
+    if (ya > 0 || !(mw > 0) || mw > topeEnergia(pais, 'dar') + 1e-6) return;
+    rel = Math.max(1, relEnergia(pais, mw - ya) - relEnergia(pais, -ya)); E[pais] = ya - mw; caso = 'recibe'; hecho(pais, 'energia_da');
+    di(`Les transferimos ${fmtMW(mw)} de nuestra capacidad eléctrica.`); aviso(`Transfieres ${fmtMW(mw)} a ${n}: ${usd} menos al año en tu presupuesto`, 'bueno');
+  } else if (que === 'pedir') {
+    if (ya < 0 || !(mw > 0)) return;
+    const X = ENERG.exigir, ali = est === 'alianza'; di(`Exigimos que nos transfieran ${fmtMW(mw)} de su capacidad eléctrica.`);
+    if (cedeEnergia(pais, mw)) { E[pais] = ya + mw; caso = 'cede'; rel = -(ali ? X.acepta_aliado : X.acepta); hecho(pais, 'energia_cede'); aviso(`${n} te transfiere ${fmtMW(mw)}: ${usd} más al año en tu presupuesto`, 'bueno'); }
+    else { caso = ya ? 'mas' : 'niega'; rel = -(ali ? X.niega_aliado : X.niega); menos = ENERG.escalones_mw.filter(x => x < mw && cedeEnergia(pais, x)).pop(); hecho(pais, 'energia_niega'); aviso(`${n} se niega a transferirte ${fmtMW(mw)}`, 'malo'); }
+  } else if (que === 'fin' && ya) {
+    mw = Math.abs(ya); delete E[pais];
+    if (ya < 0) { caso = 'retira'; rel = -relEnergia(pais, mw) - ENERG.retirar; hecho(pais, 'energia_retira'); di(`Dejamos de transferirles energía: recuperamos ${fmtMW(mw)}.`); aviso(`Dejas de transferir energía a ${n}: recuperas ${fmtMW(mw)}`); }
+    else { caso = 'renuncia'; rel = ENERG.retirar; hecho(pais, 'energia_renuncia'); di(`Renunciamos a la energía que nos transfieren (${fmtMW(mw)}).`); aviso(`Renuncias a la energía de ${n} (${fmtMW(mw)})`); }
+  } else return;
+  d.rel = Math.max(-100, Math.min(100, d.rel + rel)); EN_ABRE = null;
+  d.msgs.push({ de: 'ellos', txt: MOTOR.energia({ ai: pais, yo, jugador: S.jugador.nombre, caso, mw: fmtMW(mw), menos: menos && fmtMW(menos), d }), t: ahora() });
+  while (d.msgs.length > 60) d.msgs.shift();
+  pintaDiplo(); if (!$('tienda').hidden) pintaTienda(); dirty = true; snap();
+}
+// Botones de energía de la conversación: transferir o exigir y, si ya hay acuerdo, ampliarlo o darlo por terminado
+function energiaBotones(pais) {
+  const ya = S.energia?.[pais] || 0, b = (en, t) => `<button class="sec" data-en="${en}" ${en === 'fin' ? '' : `aria-expanded="${EN_ABRE === en}"`} ${diploOcupado ? 'disabled' : ''}>${t}</button>`;
+  return (ya <= 0 ? b('dar', ya ? 'Transferir más energía' : 'Transferir energía') : '') + (ya >= 0 ? b('pedir', ya ? 'Exigir más energía' : 'Exigir energía') : '') + (ya ? b('fin', ya < 0 ? 'Dejar de transferir energía' : 'Renunciar a su energía') : '');
+}
+function energiaPanel(pais) {
+  const ya = S.energia?.[pais] || 0, n = esc(SOB.get(pais).nombre);
+  const hay = ya ? `<p class="note">${ya < 0 ? `Transfieres ${fmtMW(-ya)} a ${n}: ${musd(-ya * ECO.usd_por_mw)} menos al año en tu presupuesto.` : `${n} te transfiere ${fmtMW(ya)}: ${musd(ya * ECO.usd_por_mw)} más al año en tu presupuesto.`}</p>` : '';
+  if (!EN_ABRE || (EN_ABRE === 'dar' ? ya > 0 : ya < 0)) return hay;
+  const L = cantidades(pais, EN_ABRE), dar = EN_ABRE === 'dar';
+  return `${hay}<div class="dl-en"><b>${dar ? `¿Cuánta capacidad transfieres a ${n}?` : `¿Cuánta capacidad exiges a ${n}?`}</b>
+    <span>${dar ? `Tienes ${fmtMW(Math.round(mwNeto(S.jugador.pais)))}. Lo que transfieras deja de contar en tu presupuesto y mejora la relación.` : `Tiene ${fmtMW(Math.round(mwNeto(pais)))}. Exigir empeora la relación, acepte o no; cuanto más pidas, más fácil es que se niegue.`}</span>
+    <div>${L.map(x => `<button class="pri" data-mw="${x}" aria-label="${dar ? 'Transferir' : 'Exigir'} ${fmtMW(x)}">${fmtMW(x)}<small>${dar ? '−' : '+'}${musd(x * ECO.usd_por_mw)}/año</small></button>`).join('') || `<i>${dar ? 'No te queda capacidad que transferir: construye centrales en la tienda.' : ya ? 'No se le puede exigir más: ya te transfiere una cuarta parte de su capacidad.' : 'Apenas tiene centrales: no hay nada que exigirle.'}</i>`}</div></div>`;
+}
+// Filas de la ficha de país sobre la energía pactada (enPanel)
+function filasEnergia(id) {
+  const E = S.jugador && S.energia || {}, L = Object.entries(E); if (!L.length) return '';
+  if (!esMio(id)) return !E[id] ? '' : E[id] > 0 ? row('Te transfiere', fmtMW(E[id])) : row('Recibe de ti', fmtMW(-E[id]));
+  return L.map(([p, v]) => row(`${v > 0 ? 'Recibes de' : 'Transfieres a'} ${esc(SOB.get(p)?.nombre || p)}`, `<span class="dif ${v > 0 ? 'mas' : 'menos'}">${v > 0 ? '+' : '−'}${fmtMW(Math.abs(v))}</span>`)).join('') + row('Capacidad disponible', fmtMW(Math.round(mwNeto(id))));
+}
+// De momento no se escriben mensajes: se elige uno de estos (Miguel). Con ESCRIBIR = true vuelve el campo de texto
+const ESCRIBIR = false;
 const SUGERENCIAS = {
-  paz: [['Proponer una alianza', 'Propongo una alianza entre nuestros países.'], ['Ofrecer cooperación', 'Queremos estrechar la cooperación y el comercio con ustedes.'], ['Amenazar', 'Si no atienden nuestras exigencias, atacaremos.'], ['Declarar la guerra', null, 'guerra']],
-  alto: [['Proponer la paz', 'Propongo firmar la paz definitiva.'], ['Amenazar', 'Si no atienden nuestras exigencias, reanudaremos el ataque.'], ['Declarar la guerra', null, 'guerra']],
-  alianza: [['Reforzar la alianza', 'Reafirmamos nuestra alianza y nuestro compromiso con ustedes.'], ['Romper la alianza', null, 'romper']],
-  guerra: [['Proponer un alto el fuego', 'Propongo un alto el fuego inmediato.'], ['Proponer la paz', 'Propongo poner fin a la guerra y firmar la paz.'], ['Exigir la rendición', 'Exijo su rendición incondicional.']],
+  paz: [['Proponer una alianza', 'Propongo una alianza entre nuestros países.'], ['Pacto de no agresión', 'Propongo un pacto de no agresión entre nuestros países.'], ['Ofrecer cooperación', 'Queremos estrechar la cooperación y el comercio con ustedes.'], ['Proponer una cumbre', 'Propongo una cumbre entre nuestros gobiernos.'],
+    ['Amenazar', 'Si no atienden nuestras exigencias, atacaremos.'], ['Declarar la guerra', null, 'guerra']],
+  alto: [['Proponer la paz', 'Propongo firmar la paz definitiva.'], ['Canjear prisioneros', 'Proponemos un canje de prisioneros.'], ['Enviar ayuda humanitaria', 'Queremos enviar ayuda humanitaria a su población.'],
+    ['Amenazar', 'Si no atienden nuestras exigencias, reanudaremos el ataque.'], ['Declarar la guerra', null, 'guerra']],
+  alianza: [['Reforzar la alianza', 'Reafirmamos nuestra alianza y nuestro compromiso con ustedes.'], ['Ampliar el comercio', 'Queremos ampliar el comercio y las inversiones entre nuestros países.'], ['Proponer una cumbre', 'Propongo una cumbre entre nuestros gobiernos.'], ['Romper la alianza', null, 'romper']],
+  guerra: [['Proponer un alto el fuego', 'Propongo un alto el fuego inmediato.'], ['Proponer la paz', 'Propongo poner fin a la guerra y firmar la paz.'], ['Canjear prisioneros', 'Proponemos un canje de prisioneros.'], ['Abrir un corredor humanitario', 'Propongo abrir un corredor humanitario para la población civil.'],
+    ['Exigir la rendición', 'Exijo su rendición incondicional.']],
 };
 function abreDiplo(pais) { if (pais && SOB.has(pais) && pais !== S.jugador?.pais) S.diploSel = pais; $('diplo').hidden = false; pintaDiplo(); }
 function pintaDiplo() {
@@ -4044,15 +4303,15 @@ function pintaDiplo() {
   if (sel) {
     if (diplo(sel).nuevo) { diplo(sel).nuevo = 0; pintaNuevos(); }
     const d = diplo(sel), est = estadoDiplo(sel), n = SOB.get(sel), pc = (d.rel + 100) / 2;
-    const sug = SUGERENCIAS[est] || [];
+    const sug = SUGERENCIAS[est] || [], conEnergia = ['paz', 'alto', 'alianza'].includes(est);
     const P = MOTOR.perfil(sel), cs = MOTOR.conflictosDe(sel).filter(c => typeof MOTOR.lado(c, sel) === 'number').map(c => c.nombre);
     conv = `<div class="dl-cab"><span class="fl">${bandera(sel)}</span><div><b>${esc(n.nombre)}</b><span class="e-${est}">${ESTADOS[est] || est}</span></div>
         <div class="dl-rel" title="Relación: ${d.rel} (de −100 a 100)"><span>Relación ${d.rel > 0 ? '+' : ''}${d.rel}</span><div class="meter"><i style="width:${pc}%"></i></div></div></div>
       ${P.g || cs.length ? `<p class="note dl-ctx">${esc(P.g)}${cs.length ? ` Implicado en ${esc(cs.join(', '))}.` : ''}</p>` : ''}
       <div class="dl-msgs" id="dMsgs">${d.msgs.map(m => `<div class="dm ${m.de}${m.error ? ' err' : ''}">${esc(m.txt)}</div>`).join('') || `<p class="note">Aún no habéis hablado. ${orgsComunes(yo, sel).filter(o => o.tipo !== 'organizacion_global').map(o => o.id).slice(0, 5).join(', ') ? 'Compartís: ' + esc(orgsComunes(yo, sel).filter(o => o.tipo !== 'organizacion_global').map(o => o.id).slice(0, 6).join(', ')) + '.' : ''}</p>`}
         ${diploOcupado && diploPais === sel ? (diploVivo ? `<div class="dm ellos" id="dVivo">${esc(diploVivo)}</div>` : '<div class="dm ellos esc" id="dVivo"><i></i><i></i><i></i></div>') : ''}</div>
-      ${est === 'rendido' || est === 'conquistado' ? '' : `<div class="dl-sug">${diploCtl && diploPais === sel ? '<button class="sec" data-acc="parar">Detener la respuesta</button>' : ''}${sug.map(([t, msg, acc]) => `<button class="sec" ${acc ? `data-acc="${acc}"` : `data-msg="${esc(msg)}"`} ${diploOcupado ? 'disabled' : ''}>${t}</button>`).join('')}</div>
-      <form class="dl-f" id="dForm"><input id="dTxt" maxlength="600" placeholder="Escribe a ${esc(n.nombre)}…" autocomplete="off" ${diploOcupado ? 'disabled' : ''}><button class="pri" ${diploOcupado ? 'disabled' : ''}>Enviar</button></form>`}`;
+      ${est === 'rendido' || est === 'conquistado' ? '' : `<div class="dl-sug">${diploCtl && diploPais === sel ? '<button class="sec" data-acc="parar">Detener la respuesta</button>' : ''}${sug.map(([t, msg, acc]) => `<button class="sec" ${acc ? `data-acc="${acc}"` : `data-msg="${esc(msg)}"`} ${diploOcupado ? 'disabled' : ''}>${t}</button>`).join('')}${conEnergia ? energiaBotones(sel) : ''}</div>${conEnergia ? energiaPanel(sel) : ''}${ESCRIBIR ? `
+      <form class="dl-f" id="dForm"><input id="dTxt" maxlength="600" placeholder="Escribe a ${esc(n.nombre)}…" autocomplete="off" ${diploOcupado ? 'disabled' : ''}><button class="pri" ${diploOcupado ? 'disabled' : ''}>Enviar</button></form>` : ''}`}`;
   }
   el.innerHTML = `${CERRAR}<h2>Diplomacia</h2>
     <p class="note dl-modo">Cada gobierno responde según su situación real a diciembre de 2026: sus guerras, alianzas, rivales y posturas.${conClaude() ? ' Con Claude, cada respuesta tarda unos segundos.' : ''}${IA ? ` <label class="dl-ia" title="Claude responde en el papel de cada gobierno; sin él responde al instante el motor del juego"><input type="checkbox" class="sw" id="dIA" ${S.diploIA !== false ? 'checked' : ''}> Con Claude</label>` : ''}</p>
@@ -4064,7 +4323,10 @@ function pintaDiplo() {
 }
 $('diplo').addEventListener('click', e => {
   if (e.target.closest('.cerrar')) { $('diplo').hidden = true; return; }
-  const c = e.target.closest('[data-pais]'); if (c) { S.diploSel = c.dataset.pais; pintaDiplo(); return; }
+  const c = e.target.closest('[data-pais]'); if (c) { S.diploSel = c.dataset.pais; EN_ABRE = null; pintaDiplo(); return; }
+  const en = e.target.closest('[data-en]'), mw = e.target.closest('[data-mw]');
+  if (mw && S.diploSel && EN_ABRE) return energiaDiplo(S.diploSel, EN_ABRE, +mw.dataset.mw);
+  if (en && S.diploSel) { if (en.dataset.en === 'fin') return energiaDiplo(S.diploSel, 'fin'); EN_ABRE = EN_ABRE === en.dataset.en ? null : en.dataset.en; pintaDiplo(); $('diplo').querySelector('.dl-en')?.scrollIntoView({ block: 'nearest' }); return; }
   const b = e.target.closest('[data-msg],[data-acc]'); if (!b || !S.diploSel) return;
   if (b.dataset.acc === 'parar') { diploCtl?.abort(); return; }
   if (b.dataset.acc) accionDiplo(S.diploSel, b.dataset.acc); else enviaDiplo(S.diploSel, b.dataset.msg);
@@ -4076,17 +4338,17 @@ $('diploBtn').onclick = () => { const el = $('diplo'); el.hidden = !el.hidden; i
 // ---------- Ayuda y recorrido de la primera partida ----------
 const TUTO = [
   ['Bienvenido, comandante', 'Diriges las fuerzas armadas de tu país en el mundo de diciembre de 2026. Gana conquistando países o reuniendo aliados; pierdes si tu país se rinde. Este recorrido dura un minuto.', null],
-  ['Tus unidades', 'Los iconos con tu bandera son tuyos. <b>Clic</b> selecciona un grupo, <b>⇧ + clic</b> añade otro y <b>⇧ + arrastrar</b> dibuja un recuadro. Si un icono reúne varios tipos, se seleccionan todos y en el panel eliges con cuál te quedas. <b>Ctrl + 1…9</b> guarda la selección y <b>1…9</b> la recupera. En «Militar» tienes la lista de todos tus grupos.', 'milBtn'],
+  ['Tus unidades', 'Los iconos con tu bandera son tuyos. <b>Clic</b> selecciona un grupo, <b>⇧ + clic</b> añade otro y <b>⇧ + arrastrar</b> dibuja un recuadro. Si un icono reúne varios tipos, se seleccionan todos y en el panel eliges con cuál te quedas. <b>Ctrl + 1…9</b> guarda la selección y <b>1…9</b> la recupera. En «Militar» están todas: pulsa un tipo («Aviones de combate») para seleccionarlo y verlo en el mapa.', 'milBtn'],
   ['Órdenes', 'Con unidades seleccionadas, <b>clic derecho</b> en el mapa las mueve; si es una de tus bases, se trasladan allí. Para atacar a <b>una unidad enemiga</b> (un barco, unos tanques…), haz clic en ella: tus unidades la perseguirán hasta destruirla; si no tienes nada seleccionado, verás quién puede hacerlo. En el panel de órdenes: <b>Atacar</b> también vale para un punto del mapa (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base.', null],
-  ['Tienda y economía', 'Tu presupuesto de defensa entra poco a poco en tus fondos y crece con tus centrales eléctricas y tus conquistas. En la tienda eliges qué comprar y <b>dónde se entrega</b>; lo que está en camino sale a la izquierda con su barra de progreso.', 'tiendaBtn'],
-  ['Diplomacia', 'Habla con cualquier país: alianzas, paz o amenazas. Si atacas a alguien, <b>sus aliados reaccionan</b>: unos ofrecen mediar y otros te dan un ultimátum.', 'diploBtn'],
-  ['El tiempo', '<b>Espacio</b> pausa el juego; el botón ×1 cambia la velocidad (×2, ×5). Nada más lo detiene: en las batallas y ante cualquier suceso <b>el tiempo sigue</b>.', 'relojBox'],
+  ['Tienda y economía', 'Tu presupuesto de defensa entra poco a poco en tus fondos y crece con tus centrales eléctricas y tus conquistas. En la tienda eliges qué comprar y <b>dónde se entrega</b>; lo que está en camino sale a la izquierda con su barra de progreso. También puedes construir <b>centrales eléctricas</b> donde elijas.', 'tiendaBtn'],
+  ['Diplomacia', 'Habla con cualquier país eligiendo un mensaje: alianzas, paz, amenazas o <b>energía</b> (transfiérele capacidad eléctrica o exígele la suya). Si atacas a alguien, <b>sus aliados reaccionan</b>: unos ofrecen mediar y otros te dan un ultimátum.', 'diploBtn'],
+  ['El tiempo', '<b>Espacio</b> pausa el juego: puedes dar órdenes con calma y se cumplen en cuanto lo reanudas. El botón ×1 cambia la velocidad (×2, ×5). Nada más lo detiene: en las batallas y ante cualquier suceso <b>el tiempo sigue</b>.', 'relojBox'],
   ['Registro y ayuda', 'La <b>campana</b> guarda todo lo que pasa; pulsa un suceso para ir a él. El botón <b>?</b> abre la ayuda y repite este recorrido. La partida <b>se guarda sola</b> en este navegador. ¡Suerte!', 'regBtn'],
 ];
 if (TACTIL) {   // en pantallas táctiles, los pasos que hablan de ratón y teclado cambian
-  TUTO[1][1] = 'Los iconos con tu bandera son tuyos. <b>Toca</b> un grupo para seleccionarlo y <b>mantén pulsado</b> otro para añadirlo. Si un icono reúne varios tipos, se seleccionan todos y en el panel eliges con cuál te quedas. En «Militar» tienes la lista de todos tus grupos.';
+  TUTO[1][1] = 'Los iconos con tu bandera son tuyos. <b>Toca</b> un grupo para seleccionarlo y <b>mantén pulsado</b> otro para añadirlo. Si un icono reúne varios tipos, se seleccionan todos y en el panel eliges con cuál te quedas; los iconos pequeños de debajo dicen qué más hay dentro. En «Militar» están todas: toca un tipo («Aviones de combate») para seleccionarlo y verlo en el mapa.';
   TUTO[2][1] = 'Con unidades seleccionadas, <b>mantén pulsado el mapa</b> para moverlas allí; si es una de tus bases, se trasladan. Para atacar a <b>una unidad enemiga</b> (un barco, unos tanques…), tócala: la perseguirán hasta destruirla; si no tienes nada seleccionado, verás quién puede hacerlo. En el panel de órdenes: <b>Atacar</b> también vale para un punto del mapa (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base. <b>Tocar</b> cualquier cosa del mapa te dice qué es.';
-  TUTO[5][1] = 'El botón de pausa para el juego y ×1 cambia la velocidad (×2, ×5). Nada más lo detiene: en las batallas y ante cualquier suceso el tiempo sigue, y el móvil vibra para avisarte.';
+  TUTO[5][1] = 'El botón de pausa para el juego: puedes dar órdenes con calma y se cumplen en cuanto lo reanudas. ×1 cambia la velocidad (×2, ×5). Nada más lo detiene: en las batallas y ante cualquier suceso el tiempo sigue, y el móvil vibra para avisarte.';
   TUTO[6][1] = 'La <b>campana</b> guarda todo lo que pasa; toca un suceso para ir a él. Las ventanas se cierran con su ✕ o deslizándolas hacia abajo. En el menú <b>Mapa</b> tienes la ayuda (desde la que se repite este recorrido), la música y el sonido. La partida <b>se guarda sola</b> en este navegador. Añade el juego a la pantalla de inicio para jugar a pantalla completa. ¡Suerte!';
 }
 let tutoPaso = 0;
@@ -4103,19 +4365,20 @@ function pintaAyuda() {
     ${TACTIL ? `<h3>Gestos</h3><dl class="ay-t">
       <dt>Tocar</dt><dd>Selecciona un grupo, abre una instalación o un país (su nombre) y te dice qué hay en ese punto</dd><dt>Mantener pulsado un grupo</dt><dd>Lo añade o lo quita de la selección</dd><dt>Varios tipos</dt><dd>Los botones del panel de órdenes dejan solo uno (p. ej. las fragatas)</dd>
       <dt>Tocar una unidad enemiga</dt><dd>Con unidades seleccionadas, la atacan; sin ellas, muestra cuáles de las tuyas pueden hacerlo</dd><dt>Mantener pulsado el mapa</dt><dd>Mueve lo seleccionado allí; sobre una base tuya, se traslada</dd><dt>Arrastrar</dt><dd>Gira el globo</dd><dt>Pellizcar</dt><dd>Acerca o aleja</dd>
-      <dt>Militar</dt><dd>Lista de tus grupos: tócalos para seleccionarlos y verlos</dd>
+      <dt>Militar</dt><dd>Todas tus unidades: toca un tipo para seleccionarlo y verlo en el mapa; la flecha enseña dónde está cada grupo</dd>
       <dt>Cerrar una ventana</dt><dd>Su ✕, deslizarla hacia abajo desde arriba o «Atrás». En el móvil se ve una ventana cada vez: al cerrarla vuelve la que había debajo</dd>
       <dt>Barra de batalla</dt><dd>Tócala para ver el detalle y las bajas; «Ver» centra el combate</dd></dl>
       <p class="note">Para jugar a pantalla completa, añade el juego a la pantalla de inicio (en iPhone: Compartir → Añadir a pantalla de inicio). Esa versión guarda su propia partida, aparte de la de Safari.</p>` : `<h3>Ratón y teclado</h3><dl class="ay-t">
       <dt>Clic</dt><dd>Selecciona unidades, instalaciones o un país (pulsando su nombre)</dd><dt>⇧ + clic</dt><dd>Añade o quita grupos de la selección</dd>
       <dt>⇧ + arrastrar</dt><dd>Selecciona con un recuadro</dd><dt>Varios tipos</dt><dd>Los botones del panel de órdenes dejan solo uno (p. ej. las fragatas)</dd><dt>Clic en un enemigo</dt><dd>Con unidades seleccionadas, atacan a esa unidad; sin ellas, muestra cuáles de las tuyas pueden hacerlo</dd><dt>Clic derecho</dt><dd>Mueve lo seleccionado; sobre un enemigo, lo ataca; sobre una base tuya, se traslada allí</dd>
       <dt>Ctrl + 1…9</dt><dd>Guarda la selección como grupo</dd><dt>1…9</dt><dd>Recupera ese grupo (dos veces: lo centra en el mapa)</dd>
-      <dt>Espacio</dt><dd>Pausa o reanuda</dd><dt>Esc</dt><dd>Cierra lo último abierto o cancela la orden</dd><dt>+ / − y flechas</dt><dd>Zoom y desplazamiento</dd></dl>`}
+      <dt>Espacio</dt><dd>Pausa o reanuda. Las órdenes que des en pausa se cumplen en cuanto reanudas</dd><dt>Esc</dt><dd>Cierra lo último abierto o cancela la orden</dd><dt>+ / − y flechas</dt><dd>Zoom y desplazamiento</dd></dl>`}
     <h3>Cómo se juega</h3><ul class="ay-l">
       <li><b>Objetivos</b>: victoria militar (conquista países) o diplomática (reúne aliados); los tienes en la ficha de tu país.</li>
       <li><b>Combate</b>: cada unidad tiene vida, ataque, alcance y munición; las batallas van en tiempo real, como el resto del juego (con ×2 o ×5 van más deprisa). Si atacas un punto del mapa, tus unidades disparan a todo lo que tienen a tiro; si atacas a una unidad concreta, van a por ella, la persiguen y solo le disparan a ella.</li>
       <li><b>Defensa antiaérea</b>: las baterías de la tienda derriban solas los misiles, cazas y helicópteros enemigos que entran en su alcance (el círculo azul al seleccionarlas). Contra un misil nuclear intercontinental, una sola batería falla más de la mitad de las veces: junta varias en tus ciudades.</li>
       <li><b>Drones</b>: se compran en packs de 50. Son baratos: cada ${porTanque(CU.drones)} destruyen un tanque, aunque hacen poco daño a tropas, ciudades e instalaciones. Las tropas y los tanques no pueden derribarlos; sí pueden los cazas, los barcos con defensa antiaérea y las bases aéreas. Sueltan sus dos cargas en una hora de juego y vuelven a su base a rearmarse.</li>
+      <li><b>Energía</b>: tus centrales eléctricas suben tu presupuesto. Puedes construir más desde la tienda, en tu país o en los conquistados. En Diplomacia puedes transferir capacidad a un país para mejorar vuestra relación, o exigirle la suya: ceden mejor los amigos y los más débiles, y la relación empeora aunque acepten. La guerra corta estos acuerdos.</li>
       <li><b>Partida guardada</b>: se guarda sola en este navegador; al volver, pulsa «Continuar partida» y sigue donde la dejaste (el tiempo no corre mientras no juegas). Hay una sola: empezar otra la sustituye, y se pierde si borras los datos del navegador.</li>
       <li><b>Soberanía</b>: un país se rinde al perder el 85 % de sus fuerzas e instalaciones; entonces puedes conquistarlo.</li>
       <li><b>Niebla de guerra</b>: solo ves lo que alcanzan tus unidades y tus satélites; nunca las cifras militares ajenas.</li>
@@ -4130,7 +4393,7 @@ $('ayudaBtn').onclick = () => { const el = $('ayuda'); el.hidden = !el.hidden; i
 // Cualquier panel o popup se arrastra desde cualquier punto (en pantallas táctiles, desde su franja superior).
 // Hasta moverse 5 px sigue siendo un clic normal; si se arrastra, el clic se anula para no activar el botón de debajo.
 // La posición se guarda por panel (el popup de partida, por modo) y doble clic en una zona libre lo devuelve a su sitio.
-const MOVIBLES = ['info', 'ficha', 'instFicha', 'batalla', 'leg', 'partida', 'capas', 'fuerzas', 'cal', 'rendicion', 'tienda', 'diplo', 'reaccion', 'registro', 'ayuda', 'enCamino'];
+const MOVIBLES = ['info', 'ficha', 'obra', 'instFicha', 'batalla', 'leg', 'partida', 'capas', 'fuerzas', 'cal', 'rendicion', 'tienda', 'diplo', 'reaccion', 'registro', 'ayuda', 'enCamino'];
 const NO_ARRASTRA = 'input:not([type=checkbox]):not([type=radio]),select,textarea,[contenteditable]';
 const POS = (() => { try { return JSON.parse(localStorage.getItem('gw.pos')) || {}; } catch { return {}; } })();
 const clavePos = el => el.id === 'partida' ? 'partida-' + modo : el.id;
@@ -4240,7 +4503,7 @@ MOVIL.addEventListener('change', acomoda);
 // Diplomacia, en el registro y en la ficha del país. Un aviso nuevo cierra el anterior. Mientras apuntas un objetivo, la
 // ficha de órdenes no se tapa. Toda ventana se cierra con su ✕, deslizándola hacia abajo desde arriba o con «Atrás».
 const AVISOS_V = new Set(['reaccion', 'rendicion']);
-const HOJAS = ['info', 'ficha', 'instFicha', 'reaccion', 'rendicion', ...Object.keys(PANELES)];
+const HOJAS = ['info', 'ficha', 'obra', 'instFicha', 'reaccion', 'rendicion', ...Object.keys(PANELES)];
 const hojaT = new Map(); let toqueT = -1e9;
 addEventListener('pointerdown', () => { toqueT = performance.now(); }, true);
 addEventListener('keydown', () => { toqueT = performance.now(); }, true);
@@ -4253,6 +4516,7 @@ function cierraHoja(id) {
 function hojaArriba() {
   const vis = HOJAS.filter(abierta); if (!vis.length) return null;
   if (apuntando && abierta('ficha')) return 'ficha';
+  if (abierta('obra')) return 'obra';   // eligiendo dónde construir
   return vis.reduce((a, b) => (hojaT.get(b) || 0) > (hojaT.get(a) || 0) ? b : a);
 }
 function ordenaHojas() {
@@ -4317,15 +4581,20 @@ function sueltaDesliz() {
   setTimeout(() => { el.style.transition = ''; }, 250);
 }
 document.addEventListener('touchend', sueltaDesliz); document.addEventListener('touchcancel', sueltaDesliz);
-// Centra el mapa en un punto. En móvil lo deja en el centro de la zona libre: bajo lo de arriba (barra, batalla, cartel),
-// sobre la ventana abierta abajo (o la barra de iconos) y, en horizontal, a la izquierda de la columna de ventanas
-function verEn(lon, lat, zoom) {
-  if (MOVIL.matches) {
-    const vis = e => e && !e.hidden && e.offsetHeight > 0 && !e.classList.contains('tapada');
-    let x1 = innerWidth, y1 = innerHeight;
-    const y0 = Math.max(document.querySelector('.bar').getBoundingClientRect().bottom, ...['batalla', 'senal'].map($).filter(vis).map(e => e.getBoundingClientRect().bottom));
-    for (const e of [...HOJAS, 'navM'].map($).filter(vis)) { const r = e.getBoundingClientRect(); if (r.left > innerWidth * .35) x1 = Math.min(x1, r.left); else y1 = Math.min(y1, r.top); }
-    const a = (fitDist() - R) / zoom, gpp = 2 * a * Math.tan(deg(FOV / 2)) / innerHeight / R * 180 / Math.PI;   // grados por píxel a ese zoom
+// Zona libre del mapa en móvil: bajo lo de arriba (barra, batalla, cartel), sobre la ventana abierta abajo (o la barra de
+// iconos) y, en horizontal, a la izquierda de la columna de ventanas. En escritorio, entre la barra y la ficha de órdenes
+function zonaLibre() {
+  let x1 = innerWidth, y0 = 0, y1 = innerHeight;
+  if (!MOVIL.matches) return { x1, y0: document.querySelector('.bar').getBoundingClientRect().bottom, y1: ficha.hidden ? y1 : Math.max(ficha.getBoundingClientRect().top, y1 * .4) };
+  const vis = e => e && !e.hidden && e.offsetHeight > 0 && !e.classList.contains('tapada');
+  y0 = Math.max(document.querySelector('.bar').getBoundingClientRect().bottom, ...['batalla', 'senal'].map($).filter(vis).map(e => e.getBoundingClientRect().bottom));
+  for (const e of [...HOJAS, 'navM'].map($).filter(vis)) { const r = e.getBoundingClientRect(); if (r.left > innerWidth * .35) x1 = Math.min(x1, r.left); else y1 = Math.min(y1, r.top); }
+  return { x1, y0, y1 };
+}
+// Centra el mapa en un punto; en móvil, en el centro de la zona libre
+function verEn(lon, lat, zoom, z = MOVIL.matches && zonaLibre()) {
+  if (z) {
+    const { x1, y0, y1 } = z, a = (fitDist() - R) / zoom, gpp = 2 * a * Math.tan(deg(FOV / 2)) / innerHeight / R * 180 / Math.PI;   // grados por píxel a ese zoom
     if (y1 - y0 > 80) lat = Math.max(-85, Math.min(85, lat + ((y0 + y1) / 2 - innerHeight / 2) * gpp));
     if (x1 > 160) lon -= (x1 / 2 - innerWidth / 2) * gpp / Math.max(.2, Math.cos(deg(lat)));
   }
@@ -4438,7 +4707,7 @@ function aplicaEstado() {
   acomoda(); setView(S.view); syncLayers(); resize(); select(S.sel, false);
   // La partida empieza pidiendo nombre y país, salvo que ya haya una en curso (recarga del artefacto)
   if (!SOB.has(S.jugador?.pais)) S.jugador = null;
-  if (S.conquistas && Object.keys(S.conquistas).length) aplicaConquistas();
+  reponCentrales(); if (S.conquistas && Object.keys(S.conquistas).length) aplicaConquistas();
   for (const p in S.enemigos || {}) guarnicion(p);   // partidas de antes de numerar las guarniciones
   if (S.jugador && S.tiempo) { iniciarTiempo(S.tiempo); iniciarNiebla(); iniciarDiplomacia(); } // el reloj y lo descubierto siguen donde estaban
   pintaYo(); pintaNuevos(); pintaVel(); pintaMusica(); pintaFoco(); $('cSon').checked = S.sonido !== false; modoPartida(S.jugador ? 'fin' : 'inicio');
@@ -4455,7 +4724,7 @@ function start(d) {
 }
 // Solo para pruebas (abre la página con ?debug): estado y posición en pantalla de una longitud/latitud
 if (/[?&]debug\b/.test(location.search)) window.__gw = {
-  S, soberania, instMax, mirar: (lon, lat, zoom) => { parar(); S.lon = lon; S.lat = lat; S.zoom = zoom; applyCam(); },
+  S, soberania, instMax, suelo: (x, y) => { const uv = pickUV(x, y); return uv ? idAt(...uv).z : null; }, mirar: (lon, lat, zoom) => { parar(); S.lon = lon; S.lat = lat; S.zoom = zoom; applyCam(); },
   pantalla: (lon, lat) => { const v = toXYZ(...lonLatToUV(lon, lat), .3).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; },
 };
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

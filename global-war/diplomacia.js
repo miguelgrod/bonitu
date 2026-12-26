@@ -473,5 +473,30 @@ export function crearMotor(KB, info) {
     return { respuesta: texto, relacion: clamp(Math.round(delta), -25, 25), decision };
   }
 
-  return { perfil, responder, relacionInicial, situacionInicial, conflictosDe, lado, bando, norm, bil, postura, paisesEn };
+  // Energía: respuesta a una transferencia o a una exigencia. Lo decide el juego (caso); aquí solo se dice, con el tono del país.
+  // caso: 'recibe' (le cedes), 'cede' o 'niega' (se la exiges; menos = cantidad que sí aceptaría), 'mas' (se niega a ampliar lo que ya te cede), 'retira' (dejas de cederle), 'renuncia'
+  function energia({ ai, yo, jugador, caso, mw, menos, d }) {
+    const P = perfil(ai), duro = ['firme', 'altivo', 'desafiante', 'revolucionario'].includes(P.tono), n = (d.msgs || []).length;
+    const T = {
+      recibe: [['{pais} agradece este gesto: con {mw} más llega la luz a muchos hogares y empresas. No lo olvidaremos.', 'Aceptamos con gratitud esta transferencia de {mw}, comandante {jug}. Es la clase de cooperación que une a dos países.'],
+        ['{pais} acepta esta energía: {mw}. Reconocemos el gesto de {yo}.', 'Bien. Una transferencia de {mw} nos conviene, y sabremos tenerla en cuenta.']],
+      cede: [['Nos cuesta, pero {pais} transferirá {mw} a {yo}. Esperamos que lo valoren.', 'De acuerdo: tendrán {mw}. Preferiríamos que la próxima vez lo pidieran, no que lo exigieran.'],
+        ['Tendrán {mw}, comandante. Pero {pais} no olvida cómo se lo han exigido.', '{pais} cede {mw} por ahora. No confundan esto con sumisión.']],
+      niega: [['Lo lamentamos, pero {pais} no puede ceder {mw}: nuestra gente necesita esa energía.', 'No podemos aceptar esa exigencia, comandante. Nuestra red eléctrica es para nuestros ciudadanos.'],
+        ['{pais} no entrega su energía a nadie que la exija. La respuesta es no.', '¿{mw}? No. Los recursos de {pais} son de {pais}.']],
+      menos: [['{mw} es demasiado. Podríamos hablar de {menos}, no más.', 'Esa cantidad dejaría a oscuras a parte de {pais}. Con {menos} quizá habría acuerdo.'],
+        ['¿{mw}? De ninguna manera. {menos}, como mucho, y no abusen.', 'Piden demasiado. {pais} solo discutiría {menos}.']],
+      mas: [['{pais} ya les transfiere bastante energía. No podemos ceder más.', 'Ya hemos hecho un esfuerzo por {yo}, comandante. No nos pidan otro.'],
+        ['Ya tienen nuestra energía. No habrá ni un megavatio más.', '{pais} ya ha cedido suficiente. No insistan.']],
+      retira: [['Es una decepción: contábamos con esa energía. Tomamos nota.', 'Lamentamos que {yo} nos retire esa energía. Tendremos que buscar otros socios.'],
+        ['{pais} toma nota de lo que valen las promesas de {yo}.', 'Dan y quitan a su antojo. Lo recordaremos.']],
+      renuncia: [['{pais} agradece que {yo} renuncie a esa energía. Es un buen paso.', 'Gracias, comandante {jug}: recuperar {mw} es un alivio para nuestra red.'],
+        ['Era lo justo. {pais} recupera lo suyo.', 'Bien. Esa energía nunca debió salir de {pais}.']],
+    }[caso === 'niega' && menos ? 'menos' : caso][duro ? 1 : 0];
+    const s = T[(n >> 1) % T.length].replace(/\{pais\}/g, nombre(ai)).replace(/\{yo\}/g, nombre(yo)).replace(/\{jug\}/g, jugador || '').replace(/\{mw\}/g, mw).replace(/\{menos\}/g, menos || '')
+      .replace(/ +([,.:])/g, '$1').replace(/\bde el\b/g, 'del').replace(/\ba el\b/g, 'al');
+    return s.replace(/(^[¿¡]?|[.!?] [¿¡]?)(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase());
+  }
+
+  return { perfil, responder, energia, relacionInicial, situacionInicial, conflictosDe, lado, bando, norm, bil, postura, paisesEn };
 }

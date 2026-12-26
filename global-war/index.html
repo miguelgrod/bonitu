@@ -88,9 +88,13 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 #fuerzas li img{width:34px;height:34px;flex:none;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
 #fuerzas li span{flex:1}
 #fuerzas li b{font-weight:600;font-variant-numeric:tabular-nums}
-#fuerzas li label{display:flex;align-items:center;gap:10px;flex:1;min-height:38px;cursor:pointer}
-#fuerzas li label span{flex:1}
-#fuerzas .sw{margin-left:4px;cursor:pointer}
+/* Cada tipo: el nombre lo selecciona y lo enseña en el mapa, la flecha despliega dónde está y el interruptor lo oculta */
+#fuerzas li.fz-t{gap:2px;padding:0 6px 0 0}#fuerzas li.fz-t.sel{background:rgba(255,214,10,.18)}#fuerzas li.fz-t:hover{background:none}
+.fz-b{display:flex;align-items:center;gap:8px;flex:1;min-width:0;min-height:40px;padding:1px 4px;border-radius:10px;font:510 14px/1.2 var(--font);color:var(--ink);text-align:left}button.fz-b:active{transform:none}
+.fz-b span{min-width:0}.fz-b span i{display:block;font:510 11px var(--font);color:var(--mute)}.fz-t.off .fz-b img{opacity:.4}.fz-b:disabled,.fz-v:disabled{opacity:.4;cursor:default}
+.fz-v{flex:none;width:32px;min-height:38px;padding:0;display:grid;place-items:center;color:var(--mute)}.fz-v svg{transition:transform .2s}.fz-v[aria-expanded=true] svg{transform:rotate(180deg)}
+#fuerzas li.fz-s{padding:0;min-height:0;display:block}#fuerzas li.fz-s:hover{background:none}#fuerzas .fz-s ul{margin:0 0 4px;background:rgba(0,0,0,.18)}#fuerzas .fz-g img{width:26px;height:26px}
+#fuerzas .sw{margin-left:2px;cursor:pointer}
 /* Unidades en el mapa: icono sin disco, con contorno (--c) que lo separa del terreno y marca su estado; bandera de su país
    abajo a la derecha y globo rojo con el número cuando van agrupadas */
 #unidades{position:fixed;inset:0;pointer-events:none;overflow:hidden}
@@ -101,11 +105,17 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .ud .fl{position:absolute;right:-3px;bottom:-1px;font:700 14px/1 var(--font);color:#fff;filter:drop-shadow(0 0 1px rgba(0,0,0,.9))}
 .ud b{position:absolute;top:-15px;left:50%;transform:translateX(-50%);white-space:nowrap;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ff453a;color:#fff;
   font:700 11px/18px var(--font);text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1.5px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.4)}
-.ud b:empty{display:none}
+.ud b:empty,.ud.sinfl .fl{display:none}
+/* Tira de debajo del icono agrupado: los otros tipos que reúne */
+.ud .mini{position:absolute;top:calc(100% - 1px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:1px;padding:1px 4px;border-radius:999px;background:rgba(14,16,22,.72);box-shadow:0 0 0 1px rgba(255,255,255,.22);white-space:nowrap}.ud .mini:empty{display:none}
+.ud .mini img,.ud.sel .mini img{width:calc(16px * var(--ki,1));height:calc(16px * var(--ki,1));filter:brightness(1.15)}.ud .mini i{font:700 10.5px/1 var(--font);font-style:normal;color:#fff;padding:0 1px 0 2px}
 /* Panel de órdenes: fijo abajo en el centro mientras haya unidades seleccionadas */
 #ficha{position:fixed;z-index:3;left:50%;bottom:14px;transform:translateX(-50%);width:min(430px,calc(100vw - 28px));max-height:56vh;overflow:auto;padding:14px 14px 12px;border-radius:24px;
   background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.72);animation:aparece .18s ease-out;scrollbar-width:thin}
 #ficha[hidden]{display:none}
+/* Elegir dónde construir (base o central): aviso abajo con su ✕ */
+#obra{position:fixed;z-index:4;left:50%;bottom:14px;transform:translateX(-50%);width:min(430px,calc(100vw - 28px));padding:12px 14px;border-radius:24px;background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.04)),rgba(18,20,26,.72);animation:aparece .18s ease-out}
+#obra[hidden]{display:none}#obra .cerrar{margin:-2px -4px -30px 0;width:28px;height:28px}
 #ficha .cerrar{margin:-4px -4px -30px 0;width:28px;height:28px}
 .fi-cab{display:flex;align-items:center;gap:10px;padding-right:30px}
 .fi-cab img{width:44px;height:44px;object-fit:contain;flex:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
@@ -375,6 +385,10 @@ html,body{overscroll-behavior:none}body{touch-action:manipulation}   /* sin rebo
 .ti-fondos{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
 .ti-fondos>div{padding:9px 11px;border-radius:14px;background:rgba(255,255,255,.07)}
 .ti-fondos span{display:block;font-size:11.5px;color:var(--mute)}.ti-fondos b{display:block;font:700 18px var(--font);font-variant-numeric:tabular-nums}
+/* Centrales: dentro de los fondos, lo que aportan; en la lista, sin casilla de cantidad */
+.ti-fondos .ti-en{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:10px}.ti-en b{font-size:15px!important}.ti-en button{grid-column:2;grid-row:1/3;min-height:34px;padding:0 14px;font-size:13px}
+.ti-l.ti-cen li{grid-template-columns:34px 1fr auto}.en-mas{width:100%;margin-top:8px}#tCen{scroll-margin-top:12px}
+#instFicha .pg{display:block;height:5px;margin:8px 0;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}#instFicha .pg s{display:block;height:100%;background:linear-gradient(90deg,#ff9f0a,#ffd60a)}
 .ti-fondos i{display:block;font-style:normal;font-size:11px;color:#30d158;margin-top:2px}
 .ti-l,.ti-ped{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 .ti-l li{display:grid;grid-template-columns:34px 1fr 64px auto;gap:8px;align-items:center;padding:6px 8px;border-radius:12px;background:rgba(255,255,255,.05)}
@@ -412,6 +426,8 @@ html,body{overscroll-behavior:none}body{touch-action:manipulation}   /* sin rebo
 .dm.esc{display:flex;gap:4px;padding:11px 13px}.dm.esc i{width:6px;height:6px;border-radius:50%;background:var(--mute);animation:latido 1s infinite}
 .dm.esc i:nth-child(2){animation-delay:.15s}.dm.esc i:nth-child(3){animation-delay:.3s}
 @keyframes latido{50%{opacity:.25}}
+.dl-en{padding:10px 11px;margin-bottom:8px;border-radius:14px;background:rgba(255,255,255,.07)}.dl-en b{display:block;font:600 13.5px var(--font)}.dl-en span,.dl-en i{display:block;font-style:normal;font-size:12px;line-height:1.35;color:var(--mute);margin:2px 0 8px}
+.dl-en div{display:flex;flex-wrap:wrap;gap:6px}.dl-en button{flex:1 1 72px;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:44px;padding:4px 8px;border-radius:12px;font-size:13.5px}.dl-en small{font-size:10.5px;opacity:.8;white-space:nowrap}
 .dl-sug{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}.dl-sug button{min-height:28px;padding:0 10px;font-size:12px}
 .dl-f{display:flex;gap:6px}.dl-f input{flex:1;background:var(--glass);border-radius:999px;padding:0 14px;cursor:text}
 
@@ -489,7 +505,7 @@ body.arrastrando .mov{transition:none;animation:none}
   #ficha.apunta>*:not(.fi-cab):not(#ordNota):not(.fi-cancela):not(.cerrar){display:none!important}#ficha.apunta{max-height:none}#ficha.apunta .fi-cancela{display:block;width:100%;min-height:40px;margin-top:8px}
   #ficha.apunta #ordNota{font-size:14px;color:var(--ink);margin-top:6px}
   #tip{max-width:260px;font-size:13px}
-  .cerrar{width:38px!important;height:38px!important}#confirma .acc button,#tuto .acc button,.acc button,.vb button{min-height:42px}#ficha .acc5 button{min-height:42px}.tipos{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding-inline:14px}.tipos button{min-height:38px;flex:none}
+  .cerrar{width:38px!important;height:38px!important}#confirma .acc button,#tuto .acc button,.acc button,.vb button{min-height:42px}#ficha .acc5 button{min-height:42px}.tipos button{min-height:38px;padding:0 9px}.tipos button img{width:24px;height:24px}.tipos button:not([aria-pressed=true]) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.fz-b{min-height:46px}.fz-v{width:42px;min-height:46px}
   #senal{top:calc(var(--barH,70px) + var(--batH,0px) + 2px)}#senal b{font-size:14px}
   .ti-l button,.ti-l input,.bm button,#reaccion .acc button,.dl-sug button{min-height:40px}
   #enCamino{top:auto;bottom:calc(var(--navH) + 52px);width:auto;max-width:calc(100vw - 20px);left:10px;padding:7px 10px}#enCamino .ti-ped li:nth-child(n+2),#enCamino .mas{display:none}body:has(#info:not([hidden])) #enCamino,body:has(#ficha:not([hidden])) #enCamino{display:none}#enCamino>b{margin-bottom:3px}
@@ -497,7 +513,7 @@ body.arrastrando .mov{transition:none;animation:none}
   /* Ventanas abajo, en el mismo sitio (solo se ve una: la última); el asa de arriba indica que se cierran deslizando */
   #rendicion{top:auto;bottom:calc(var(--navH) + 4px);left:10px;right:10px;width:auto;max-width:480px;margin:0 auto;transform:none}
   #instFicha{left:10px!important;right:10px;top:auto!important;bottom:calc(var(--navH) + 4px);width:auto;max-width:480px;margin:0 auto}
-  :is(#info,#ficha,#instFicha,#reaccion,#rendicion,.panel-d,#capas,#fuerzas).mov::before{opacity:.5}
+  :is(#info,#ficha,#obra,#instFicha,#reaccion,#rendicion,.panel-d,#capas,#fuerzas).mov::before{opacity:.5}
   body.con-hoja :is(#enCamino,#leg){display:none!important}
   /* Batalla: barra compacta bajo la barra de arriba, a todo el ancho */
   #batalla{top:calc(var(--barH,70px) + 2px);left:10px;right:10px;width:auto;max-width:480px;margin:0 auto;transform:none}
@@ -507,7 +523,7 @@ body.arrastrando .mov{transition:none;animation:none}
   #senal{max-width:calc(100vw - 20px);padding:8px 10px 8px 14px}
   /* Móvil en horizontal: ventanas en una columna a la derecha; batalla, cartel y avisos a la izquierda; el mapa, en medio */
   @media(orientation:landscape) and (max-height:500px){
-    :is(#info,#ficha,#instFicha,#reaccion,#rendicion,.panel-d,#capas,#fuerzas){left:auto!important;right:max(10px,env(safe-area-inset-right))!important;width:min(420px,50vw)!important;margin:0!important;transform:none!important}
+    :is(#info,#ficha,#obra,#instFicha,#reaccion,#rendicion,.panel-d,#capas,#fuerzas){left:auto!important;right:max(10px,env(safe-area-inset-right))!important;width:min(420px,50vw)!important;margin:0!important;transform:none!important}
     #batalla{left:max(10px,env(safe-area-inset-left));right:auto;width:min(380px,calc(50vw - 30px));margin:0}
     #senal{left:max(10px,env(safe-area-inset-left));transform:none;max-width:calc(50vw - 30px)}#senal.on{animation-name:senalI}
     #avisos{left:max(10px,env(safe-area-inset-left));right:auto;max-width:calc(50vw - 30px);align-items:flex-start}
@@ -545,7 +561,7 @@ body.arrastrando .mov{transition:none;animation:none}
     max-height:calc(100vh - var(--barH,70px) - var(--navH));overflow:auto}
   .panel-d{left:10px;right:10px;width:calc(100vw - 20px);max-width:480px;max-height:calc(100vh - var(--barH,70px) - var(--navH) - 4px);max-height:calc(100dvh - var(--barH,70px) - var(--navH) - 4px)}
   #info{left:10px;right:10px;bottom:calc(var(--navH) + 4px);width:calc(100vw - 20px);max-width:480px;max-height:38vh}
-  #ficha{bottom:calc(var(--navH) + 4px);width:calc(100vw - 20px);max-width:480px}
+  #ficha,#obra{bottom:calc(var(--navH) + 4px);width:calc(100vw - 20px);max-width:480px}#obra .fi-cab b{padding-right:12px}
   #leg{left:10px;bottom:calc(var(--navH) + 4px)}
 }
 </style>
@@ -556,6 +572,7 @@ body.arrastrando .mov{transition:none;animation:none}
 <div id="labels"></div>
 <div id="unidades"></div>
 <div id="ficha" class="box" role="dialog" aria-label="Órdenes" hidden></div>
+<div id="obra" class="box" role="dialog" aria-label="Elegir dónde construir" hidden></div>
 <div id="avisos" aria-live="polite"></div>
 <svg id="estelas" aria-hidden="true"></svg>
 <div id="efectos" aria-hidden="true"></div>
@@ -671,6 +688,6 @@ body.arrastrando .mov{transition:none;animation:none}
   </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module" src="app.js?v=100"></script>
+<script type="module" src="app.js?v=102"></script>
 </body>
 </html>
