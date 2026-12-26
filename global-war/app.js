@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { crearMotor } from './diplomacia.js?v=102';   // motor diplomático sin conexión (sube su ?v= junto con V)
+import { crearMotor } from './diplomacia.js?v=103';   // motor diplomático sin conexión (sube su ?v= junto con V)
 
 // ---------- Constantes ----------
 const R = 100;                     // radio del globo (100 unidades = 6371 km)
@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=102';
+const V = 'v=103';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1140,14 +1140,17 @@ const POR_BASE = 25, MAX_BASES = 8, GRUPO = 5, POR_FILA = 5;
 // Tamaño de los iconos de unidades según el zoom: el normal hasta ZOOM_ICO y, al acercar, crece hasta ×1,75 con el zoom
 // completo (Miguel). Separaciones, filas, fusión de sitios y zona que se puede tocar crecen igual (KI), para que no se monten
 const ZOOM_ICO = 6, ICO_MAX = 1.75;
-let KI = 1, JUNTAR_PX = 54, PASO = 48, FILA = 62;
+// El reparto (qué sitios se funden, qué cabe) se decide por escalones de zoom con holgura (ZR), no en cada fotograma: así no va y
+// viene en el límite. KI es la escala en ese escalón y ESC, los px de pantalla por radián de globo; --ki, la del zoom exacto
+let KI = 1, JUNTAR_PX = 54, PASO = 48, FILA = 62, ZR = 0, ESC = 1, KV = 1;
+const kiDe = z => 1 + (ICO_MAX - 1) * Math.min(1, Math.max(0, Math.log(z / ZOOM_ICO) / Math.log(ZMAX / ZOOM_ICO)));
+const escDe = z => innerHeight / 2 / Math.tan(FOV * Math.PI / 360) * (R + .3) / ((fitDist() - R) / z - .3), PASO_ZR = Math.log(1.1);
 function escalaIconos() {
-  KI = 1 + (ICO_MAX - 1) * Math.min(1, Math.max(0, Math.log(S.zoom / ZOOM_ICO) / Math.log(ZMAX / ZOOM_ICO)));
-  JUNTAR_PX = 54 * KI; PASO = 48 * KI; FILA = 62 * KI; $('unidades').style.setProperty('--ki', KI.toFixed(3));
+  if (!ZR || Math.abs(Math.log(S.zoom / ZR)) > PASO_ZR * .7) ZR = Math.min(ZMAX, Math.exp(Math.round(Math.log(S.zoom) / PASO_ZR) * PASO_ZR));
+  KI = kiDe(ZR); ESC = escDe(ZR); JUNTAR_PX = 54 * KI; PASO = 48 * KI; FILA = 62 * KI;
+  const k = kiDe(S.zoom); KV = k / KI; $('unidades').style.setProperty('--ki', k.toFixed(3));
 }
-// Iconos que ocupa un grupo: uno por unidad si son menos de GRUPO, uno con globo si no
 // (g.res: unidades que tienen aquí su base y están fuera; se les guarda el hueco para que las demás no se muevan)
-const iconos = g => { let n = 0; for (const k of new Set([...g.t.keys(), ...(g.res?.keys() || [])])) { const c = (g.t.get(k) || 0) + (g.res?.get(k) || 0); n += c < GRUPO ? c : 1; } return n; };
 // Iconos de un grupo, en filas de POR_FILA. Cada icono reserva el ancho de su globo (va centrado encima)
 // Vida de referencia de un grupo para su barra: con las unidades que empezó, para que se noten las bajas; los aviones en su
 // base, con las que quedan, para que se vea cómo se reparan
@@ -1171,11 +1174,6 @@ function itemsDe(g) {
   for (let i = 0; i < items.length; i += fo.c) { const r = items.slice(i, i + fo.c); for (const it of r) it.w = ancho(it, fo.f); filas.push({ r, w: r.reduce((s, it) => s + it.w, 0) }); }
   return filas;
 }
-function caja(g, filas = itemsDe(g)) {
-  const w = Math.max(...filas.map(f => f.w));
-  const y = g.y - arriba(g.fo, filas.length); return { x0: g.x - w / 2, x1: g.x + w / 2, y0: y - 37 * KI, y1: y + (filas.length - 1) * altoFila(g.fo) + 26 * KI };
-}
-const pisan = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 function bases(sob) {
   const mio = o => byId.get(o)?.jug === sob, p = a => ({ u: a.x, v: a.y, nombre: a.nombre });
   const ciudades = [];
@@ -2852,7 +2850,7 @@ function pintaLineas() {
 const unidadesEl = $('unidades'), pool = [], poolD = [], poolE = [];
 function enemigoEl() {
   const el = document.createElement('div'); el.className = 'ud enemigo';
-  el.innerHTML = '<img alt=""><b>?</b><i class="hpb mal"><s></s></i><span class="fl"></span>'; unidadesEl.appendChild(el); return el;
+  el.innerHTML = '<img alt=""><b>?</b><i class="hpb mal"><s></s></i><span class="mini"></span><span class="fl"></span>'; unidadesEl.appendChild(el); return el;
 }
 // Icono enemigo bajo el puntero: _en = { pais, k, ids, w } con las guarniciones que reúne; si no cabían y es uno solo para varios
 // tipos, tipos = [[k, ids, pais]…]. Si hay otros pegados al más cercano (los barcos de un puerto sobre los tanques de su ciudad),
@@ -2879,7 +2877,7 @@ function unidadEl() {
 }
 // Tira bajo el icono agrupado: qué más hay dentro (uno de cada clase primero; el personal, al final). Sin ella, los aviones
 // de una base quedaban escondidos detrás del icono de los soldados y no había forma de saber que estaban ahí (Miguel)
-const MINI = 4, ORDEN_ICO = Object.keys(ICO);
+const MINI = 8, ORDEN_ICO = Object.keys(ICO);
 function pintaMini(el, k, det) {
   const ks = k ? [...new Set(det.map(d => d.k))].filter(x => x !== k) : [], clave = ks.length ? k + '|' + ks.sort((a, b) => ORDEN_ICO.indexOf(a) - ORDEN_ICO.indexOf(b)).join() : '';
   if ((el._mini || '') === clave) return; el._mini = clave;
@@ -2887,6 +2885,7 @@ function pintaMini(el, k, det) {
   for (let i = 0; por.some(p => p[i]); i++) for (const p of por) if (p[i]) L.push(p[i]);
   L.push(...ks.filter(x => DOM_DE[x] === 'personal'));
   const n = L.length > MINI ? MINI - 1 : L.length;
+  el._mf = Math.ceil((n + (L.length > n)) / 4);
   el.children[3].innerHTML = L.slice(0, n).map(x => `<img src="${ICO[x].ico}" alt="">`).join('') + (L.length > n ? `<i>+${L.length - n}</i>` : '');
 }
 function danoEl() {
@@ -2944,39 +2943,139 @@ function enAgua(pos) {
   }
   AGUA.set(k, r); return r;
 }
-// ¿Cabe la fila de iconos de un sitio? Cada hueco tiene que caer dentro de su país (o en el agua, si son barcos)
-// Separa en pantalla el icono de los barcos de la costa de su puerto (hasta MAR_PX, en la dirección del agua) si cae en agua
-const MAR_PX = 34;
-function alMar(puerto, x, y, W, H) {
-  const o = V3(puerto).multiplyScalar(R + .3).project(camera), ox = (o.x + 1) / 2 * W, oy = (1 - o.y) / 2 * H, agua = (a, b) => { const uv = pickUV(a, b); return uv && idAt(...uv).z !== 3; };
-  let dx = x - ox, dy = y - oy, l = Math.hypot(dx, dy);
-  if (l >= MAR_PX * KI) return [x, y];
-  const dirs = l > .5 ? [[dx / l, dy / l]] : []; for (let i = 0; i < 12; i++) dirs.push([Math.cos(i * Math.PI / 6), Math.sin(i * Math.PI / 6)]);
-  for (const [a, b] of dirs) { const nx = ox + a * MAR_PX * KI, ny = oy + b * MAR_PX * KI; if (agua(nx, ny)) return [nx, ny]; }
-  return [x, y];
+// --- Reparto de los iconos ---
+// Cada sitio (una base, un puerto, un grupo en marcha) mide en su propio plano, en px del escalón de zoom: e hacia el este y n
+// hacia el norte. Nada depende de dónde está la cámara, así que desplazar el mapa no cambia qué iconos hay (Miguel: aparecían y
+// desaparecían)
+function plano(s) {
+  if (s.p) return s;
+  s.p = V3(s.w).normalize(); s.e = new THREE.Vector3(0, 1, 0).cross(s.p).normalize(); s.n = s.p.clone().cross(s.e); return s;
 }
-// Acerca un punto de pantalla (hasta 28 px) a tierra de su país, o al agua si son barcos: un icono suelto de una ciudad de
-// costa no debe quedar sobre el mar ni uno de barcos sobre tierra
-function enSuSitio(x, y, dueno, mar) {
-  const ok = (a, b) => { const uv = pickUV(a, b); if (!uv) return false; const t = idAt(...uv); return mar ? t.z !== 3 : t.z === 3 && byId.get(t.o)?.jug === dueno; };
-  if (ok(x, y)) return [x, y];
-  for (const r of [6, 12, 18, 24, 28]) for (let i = 0; i < 12; i++) { const a = x + Math.cos(i * Math.PI / 6) * r, b = y + Math.sin(i * Math.PI / 6) * r; if (ok(a, b)) return [a, b]; }
-  return [x, y];
+const enSuelo = (s, x, y) => s.p.clone().addScaledVector(s.e, x / ESC).addScaledVector(s.n, -y / ESC).normalize();
+const deQuien = (s, x, y) => idAt(...toUV(enSuelo(s, x, y)));
+const separa2 = (a, b) => { if (a.p.dot(b.p) < .5) return null; const d = b.p.clone().sub(a.p); return [d.dot(a.e) * ESC, -d.dot(a.n) * ESC]; };   // px de a hasta b
+// Funde los sitios que se pisarían. Un sitio tiene icono propio si está a más de un icono (bx × by px) de todos los que pesan más;
+// si no, se une al mayor más cercano. Como las distancias solo crecen al acercar, un sitio que ya se ve nunca vuelve a esconderse.
+// «parte»: dentro hay sitios que se separarán al acercar más
+function funde(L, bx, by) {
+  const f = escDe(ZMAX) / ESC * KI / ICO_MAX, out = [];
+  L.sort((a, b) => b.peso - a.peso || (a.id < b.id ? -1 : 1)).forEach((s, i) => {
+    plano(s); let d0 = Infinity, de = null;
+    for (let j = 0; j < i; j++) { const v = separa2(L[j], s); if (!v) continue; const d = Math.max(Math.abs(v[0]) / bx, Math.abs(v[1]) / by); if (d < d0) { d0 = d; de = L[j]; } }
+    if (d0 > 1) { s.lid = s; s.parte = false; out.push(s); return; }
+    const l = s.lid = de.lid; if (d0 * f > 1) l.parte = true;
+    for (const [k, c] of s.t) l.t.set(k, (l.t.get(k) || 0) + c);
+    for (const [k, c] of s.res) l.res.set(k, (l.res.get(k) || 0) + c);
+    for (const [k, x] of s.det) l.det.set(k, (l.det.get(k) || []).concat(x));
+  });
+  return out;
 }
-// Desplazamiento (px) que aparta una flota de la costa para que quepa entera en el agua, el menor posible. Por flota (clave)
-// recuerda el último que le sirvió, para que no dé saltos al avanzar, y, si no hubo ninguno, no lo vuelve a buscar en medio segundo
-const ADENTRO = new Map();
-function marAdentro(huecos, clave) {
-  const va = ([dx, dy]) => cabe(huecos.map(([x, y]) => [x + dx, y + dy]), null, true), m = ADENTRO.get(clave), ya = performance.now();
-  if (m?.s && va(m.s)) return m.s;
-  if (m && !m.s && ya - m.t < 500) return null;
-  let s = null; for (const r of [10, 20, 30]) for (let i = 0; i < 12 && !s; i++) { const p = [Math.cos(i * Math.PI / 6) * r * KI, Math.sin(i * Math.PI / 6) * r * KI]; if (va(p)) s = p; }
-  ADENTRO.set(clave, { s, t: ya }); return s;
+// Lo que ocupa un icono agrupado con su globo y su tira, y una fila desplegada, alrededor del punto (x, y) del sitio
+const CAJA_X = () => 56 * KI + 16, CAJA_Y = () => 66 * KI + 17;
+const cajaPila = ([x, y]) => ({ x0: x - CAJA_X() / 2, x1: x + CAJA_X() / 2, y0: y - 21 * KI - 17, y1: y + 45 * KI });
+const cajaFilas = (L, [x, y]) => ({ x0: Math.min(...L.map(p => p[0])) + x - 26 * KI, x1: Math.max(...L.map(p => p[0])) + x + 26 * KI, y0: Math.min(...L.map(p => p[1])) + y - 21 * KI - 17, y1: Math.max(...L.map(p => p[1])) + y + 26 * KI });
+const choca = (s, c, L) => L.some(o => { if (o === s) return false; const v = separa2(s, o); return v && c.x0 < v[0] + o.caja.x1 && v[0] + o.caja.x0 < c.x1 && c.y0 < v[1] + o.caja.y1 && v[1] + o.caja.y0 < c.y1; });
+// ¿Y con el zoom completo? Una fila solo se abre si también cabrá al acercar más: si no, se vería y luego volvería a esconderse
+const chocaria = (s, c, L) => { const f = escDe(ZMAX) / ESC, k = ICO_MAX / KI, b = cajaPila([0, 0]); return L.some(o => { if (o.lid === s.lid) return false; const v = separa2(s, o); return v && c.x0 * k < v[0] * f + b.x1 * k && v[0] * f + b.x0 * k < c.x1 * k && c.y0 * k < v[1] * f + b.y1 * k && v[1] * f + b.y0 * k < c.y1 * k; }); };
+const solape = (s, c, L) => L.reduce((t, o) => { if (o === s) return t; const v = separa2(s, o); return v ? t + Math.max(0, Math.min(c.x1, v[0] + o.caja.x1) - Math.max(c.x0, v[0] + o.caja.x0)) * Math.max(0, Math.min(c.y1, v[1] + o.caja.y1) - Math.max(c.y0, v[1] + o.caja.y0)) : t; }, 0);   // px² que taparía
+// Huecos (px desde el centro) de los iconos de un sitio en una formación: los tuyos, con el ancho de sus cifras; los enemigos, iguales
+function huecosDe(s, fo) {
+  s.fo = fo; const L = [];
+  if (s.ene) { const ks = [...s.t.keys()], n = Math.ceil(ks.length / fo.c); return ks.map((k, i) => { const f = Math.floor(i / fo.c); return [(i % fo.c - (Math.min(fo.c, ks.length - f * fo.c) - 1) / 2) * PASO * fo.f, f * altoFila(fo) - arriba(fo, n)]; }); }
+  s.filas = itemsDe(s); const y = -arriba(fo, s.filas.length);
+  s.filas.forEach(({ r, w }, f) => { let x = -w / 2; for (const it of r) { it.x = x + it.w / 2; it.y = y + f * altoFila(fo); if (!it.vacio) L.push([it.x, it.y]); x += it.w; } });
+  return L;
 }
-function cabe(huecos, dueno, mar) {
-  if (mar) huecos = huecos.flatMap(([x, y]) => [[x, y], [x - 11 * KI, y], [x + 11 * KI, y], [x, y - 11 * KI], [x, y + 11 * KI]]);   // el barco entero, no solo su centro
-  for (const [x, y] of huecos) { const uv = pickUV(x, y); if (!uv) return false; const t = idAt(...uv); if (mar ? t.z === 3 : t.z !== 3 || byId.get(t.o)?.jug !== dueno) return false; }   // tierra de su país (sus aguas no valen) o agua
+const uno = s => { const si = s.ene ? s.t.size < 2 : [...s.t].reduce((n, [, c]) => n + (c < GRUPO ? c : 1), 0) < 2; if (si) s.res.clear(); return si; };   // un icono y ninguno más: no hacen falta huecos
+// ¿Caben los iconos? Cada uno tiene que caer dentro de su país (sus aguas no valen) o, si son barcos, enteros en el agua
+function cabe(s, L, [dx, dy], dueno, mar) {
+  for (const [x, y] of L) for (const [a, b] of mar ? BORDE : BORDE0) { const t = deQuien(s, x + dx + a * KI, y + dy + b * KI); if (mar ? t.z === 3 : t.z !== 3 || byId.get(t.o)?.jug !== dueno) return false; }
   return true;
+}
+const BORDE0 = [[0, 0]], BORDE = [[0, 0], [-11, 0], [11, 0], [0, -11], [0, 11]];
+// Punto (hasta 28 px) de tierra de su país más cercano al sitio: un icono suelto de una ciudad de costa no debe quedar sobre el mar
+function enSuSitio(s, dueno) {
+  for (const r of [0, 6, 12, 18, 24, 28]) for (let i = 0; i < (r ? 12 : 1); i++) { const o = [Math.cos(i * Math.PI / 6) * r, Math.sin(i * Math.PI / 6) * r]; if (cabe(s, BORDE0, o, dueno)) return o; }
+  return [0, 0];
+}
+// Sitios quietos en tierra: la fila entera si cabe en su país sin pisar a otro; si no, un solo icono con la tira de lo que reúne
+function colocaTierra(todos) {
+  const L = funde(todos, CAJA_X(), CAJA_Y());
+  for (const s of L) { s.dueno = byId.get(deQuien(s, 0, 0).o)?.jug ?? s.pais; s.o = enSuSitio(s, s.dueno); s.caja = cajaPila(s.o); s.pila = !uno(s); }
+  for (const s of L) {
+    const H = huecosDe(s, FORMA); if (!s.pila || s.parte) continue;
+    const c = cajaFilas(H, s.o); if (!choca(s, c, L) && !chocaria(s, c, todos) && cabe(s, H, s.o, s.dueno)) { s.pila = false; s.caja = c; }
+  }
+  return L;
+}
+// Barcos quietos: en el agua, apartados de su puerto (MAR_PX o más) para no tapar la ciudad ni sus unidades; juntos y, si no caben,
+// apretados o un solo icono
+const MAR_PX = 34;
+function colocaMar(todos, tierra, enTierra) {
+  const L = funde(todos, CAJA_X(), CAJA_Y()), otros = [...enTierra, ...todos];
+  for (const s of L) {
+    const a = V3(s.agua).normalize().sub(s.p), ang = a.length() > 1e-5 ? Math.atan2(-a.dot(s.n), a.dot(s.e)) : 0, P = [];
+    for (const r of s.puerto ? [MAR_PX, 48, 62, 80] : [0, 12, 24, 36, 50]) for (let i = 0; i < (r ? 12 : 1); i++) { const g = ang + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 6; P.push([Math.cos(g) * r * KI, Math.sin(g) * r * KI]); }
+    const moja = P.filter(o => cabe(s, BORDE0, o, null, true)); s.o = null;
+    for (const fo of uno(s) ? [JUNTOS] : [JUNTOS, PRIETOS]) {
+      const H = huecosDe(s, fo), solo = uno(s); s.o = !solo && s.parte ? null : moja.find(o => { const c = cajaFilas(H, o); return !choca(s, c, tierra) && (solo || !chocaria(s, c, otros)) && cabe(s, H, o, null, true); }) || null;
+      if (s.o) { s.pila = false; s.caja = cajaFilas(H, s.o); break; }
+    }
+    if (!s.o) { s.pila = !uno(s); let m = Infinity; for (const o of moja) { const t = solape(s, cajaPila(o), tierra); if (t < m) { m = t; s.o = o; if (!t) break; } } s.o ||= [a.dot(s.e) * ESC, -a.dot(s.n) * ESC]; s.caja = cajaPila(s.o); }
+  }
+  for (const s of L) if (!s.pila && !uno(s) && choca(s, s.caja, L)) { s.pila = true; s.caja = cajaPila(s.o); }   // dos flotas vecinas que se pisarían
+  return L;
+}
+// Grupos en marcha o patrullando: los barcos, siempre en el agua. Cada flota recuerda (FLOTA) su formación y lo que se aparta de la
+// costa, para no dar saltos al avanzar: se aprieta al momento, pero solo se vuelve a abrir pasado segundo y medio
+const FLOTA = new Map(), FORMAS = [JUNTOS, PRIETOS, null];
+function colocaMarcha(L) {
+  L = funde(L, JUNTAR_PX, JUNTAR_PX);
+  for (const s of L) {
+    s.o = [0, 0]; s.pila = false; const mar = [...s.t.keys()].every(ES_MAR); if (!mar) { huecosDe(s, FORMA); continue; }
+    s.res.clear(); s.mar = true; const ya = performance.now(), m = FLOTA.get(s.id0) || { n: 0, o: [0, 0], t: ya }; FLOTA.set(s.id0, m);
+    const P = [m.o, [0, 0]]; for (const r of [10, 20, 30]) for (let i = 0; i < 12; i++) P.push([Math.cos(i * Math.PI / 6) * r * KI, Math.sin(i * Math.PI / 6) * r * KI]);
+    const busca = n => { if (!FORMAS[n]) return [0, 0]; const H = huecosDe(s, FORMAS[n]); return P.find(o => cabe(s, H, o, null, true)); };
+    let n = m.n, o = busca(n);
+    if (!o) { while (!(o = busca(++n))); m.t = ya; }
+    else if (n && ya - m.t > 1500) { const o2 = busca(n - 1); if (o2) { n--; o = o2; m.t = ya; } else m.t = ya - 1000; }
+    m.n = n; m.o = s.o = o; if (FORMAS[n]) huecosDe(s, FORMAS[n]); else s.pila = !uno(s);
+    if (s.pila || !FORMAS[n]) { huecosDe(s, PRIETOS); s.pila = !uno(s); if (!cabe(s, BORDE0, s.o, null, true)) s.o = P.find(o => cabe(s, BORDE0, o, null, true)) || s.o; }
+  }
+  if (FLOTA.size > 400) FLOTA.clear();
+  return L;
+}
+// Sitios a partir de los grupos: L = [grupo, posición, clave, fuera, puerto]. clave: '' quieto en tierra, 'mar' quieto en el agua; en
+// marcha, su estado y su destino. Lo que está fuera de su base solo le guarda el hueco
+function sitios(L, ene) {
+  const M = new Map();
+  for (const [d, w, clave, fuera, puerto, pais] of L) {
+    const q = puerto || w, id = (pais || '') + clave + '|' + (clave && clave !== 'mar' ? d.id : q.map(x => x.toFixed(4)).join());
+    let s = M.get(id); if (!s) M.set(id, s = { id, id0: d.id, clave, pais, ene, w: [...q], agua: w, puerto: !!puerto && angKm(V3(puerto), V3(d.base || d.pos)) < 1, peso: 0, t: new Map(), det: new Map(), res: new Map() });
+    s.peso += ene ? 1 : (d.nMax || d.n) * CU[d.k].vida;   // las enemigas no se comparan por fuerza (niebla de guerra)
+    if (fuera) { s.res.set(d.k, (s.res.get(d.k) || 0) + d.n); continue; }
+    s.t.set(d.k, (s.t.get(d.k) || 0) + d.n); s.det.has(d.k) ? s.det.get(d.k).push(d) : s.det.set(d.k, [d]);
+  }
+  return [...M.values()].filter(s => s.t.size);
+}
+// Reparto completo. Lo quieto solo se recalcula cuando cambia algo (zoom, tamaño de la ventana, unidades de cada sitio)
+const REP = {};
+function reparto(cual, L, dueno) {
+  const quietos = L.filter(p => !p[2] || p[2] === 'mar'), firma = [ZR, innerWidth, innerHeight, ...quietos.map(([d, w, c, f, pt]) => d.id + ':' + d.n + c + (f ? 'f' : '') + (pt || w).map(x => x.toFixed(4)))].join(), m = REP[cual];
+  if (!m || m.firma !== firma || m.dueno !== dueno) {
+    const P = new Map(); for (const s of sitios(quietos, cual === 'ene')) { const k = (s.pais || '') + (s.clave || 't'); P.has(k) ? P.get(k).push(s) : P.set(k, [s]); }
+    const tierra = [], enTierra = [], mar = []; for (const [k, l] of P) if (!k.endsWith('mar')) { tierra.push(...colocaTierra(l)); enTierra.push(...l); }
+    for (const [k, l] of P) if (k.endsWith('mar')) mar.push(...colocaMar(l, tierra, enTierra));
+    for (const s of mar) s.mar = true; REP[cual] = { firma, dueno, L: [...tierra, ...mar] };
+  }
+  const P = new Map(); for (const s of sitios(L.filter(p => p[2] && p[2] !== 'mar'), cual === 'ene')) { const k = (s.pais || '') + s.clave; P.has(k) ? P.get(k).push(s) : P.set(k, [s]); }
+  return [...REP[cual].L, ...[...P.values()].flatMap(colocaMarcha)];   // lo que se mueve, por encima
+}
+// Punto de pantalla de un hueco: los barcos, por su punto del agua (exacto aunque el globo se curve); lo demás, en px. null si no se ve
+function puntoDe(s, x, y, W, H, cam, borde = 80) {
+  const v = (s.mar ? enSuelo(s, x + s.o[0], y + s.o[1]) : s.p.clone()).multiplyScalar(R + .3); if (v.dot(cam) < .15 * R) return null;
+  v.project(camera); const X = (v.x + 1) / 2 * W + (s.mar ? 0 : (x + s.o[0]) * KV), Y = (1 - v.y) / 2 * H + (s.mar ? 0 : (y + s.o[1]) * KV);
+  return X < -borde || X > W + borde || Y < -borde || Y > H + borde ? null : [X, Y];
 }
 // Icono agrupado: cuando los de un sitio no caben, uno solo con el total. Al pulsarlo se seleccionan todos (y en el panel de
 // órdenes se elige por tipo): antes solo acercaba el mapa y, con el zoom al máximo, no había forma de darles órdenes (Miguel)
@@ -3030,66 +3129,26 @@ function drawUnits(W, H, cam) {
   const E = ejercito();
   if (E) {
     pintaLineas();
-    // Sitios visibles, fundidos cuando quedan a menos de JUNTAR_PX en pantalla
-    // Lo que está en marcha va en grupos aparte (por destino) y no empuja a lo que está quieto
-    const grupos = [], puestos = [];
+    const puestos = [];
     orbitaAvanza();
-    for (const d of E.g) {
-      const o = orbita(d, d.estado === 'atacando'); if (o) { puestos.push([d, A3(o), 'orb' + d.id]); continue; }   // en ataque o patrullando
+    if (S.foco !== 'economia') for (const d of E.g) {   // (vista de economía: sin unidades)
+      const o = orbita(d, d.estado === 'atacando'); if (S.uOff[d.k] || d.n <= 0) continue;
+      if (o) { puestos.push([d, A3(o), 'orb' + d.id]); continue; }   // en ataque o patrullando
       const mar = ES_MAR(d.k), quieto = !enViaje(d);
       puestos.push([d, mar && quieto ? enAgua(d.pos) : d.pos, quieto ? (mar ? 'mar' : '') : d.estado + (d.obj || d.base).map(x => x.toFixed(4)), false, mar && quieto ? d.pos : null]);
       const c = casa(d); if (angKm(V3(d.pos), V3(c.pos)) > 1) puestos.push([d, mar ? enAgua(c.pos) : c.pos, mar ? 'mar' : '', true, mar ? c.pos : null]);
     }
-    for (const [d, dp, clave, fuera, puerto] of puestos) {
-      if (S.foco === 'economia') break;   // vista de economía: sin unidades
-      const w = V3(dp).multiplyScalar(R + .3);
-      if (S.uOff[d.k] || w.x * cam.x + w.y * cam.y + w.z * cam.z < .15 * R) continue;
-      const v = w.project(camera); let x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
-      if (puerto) [x, y] = alMar(puerto, x, y, W, H);   // barcos: mar adentro, sin pisar la ciudad del puerto
-      if (x < -80 || x > W + 80 || y < -80 || y > H + 80) continue;
-      let g = grupos.find(g => g.clave === clave && Math.hypot(g.x - x, g.y - y) < JUNTAR_PX);
-      if (!g) grupos.push(g = { x, y, clave, w: [...dp], peso: 0, t: new Map(), det: new Map(), res: new Map() });
-      if (fuera) { g.res.set(d.k, (g.res.get(d.k) || 0) + d.n); continue; }
-      g.t.set(d.k, (g.t.get(d.k) || 0) + d.n);
-      if (!g.det.has(d.k)) g.det.set(d.k, []);
-      g.det.get(d.k).push(d);
-    }
-    for (const g of grupos) { g.peso = iconos(g); if (g.clave && g.clave !== 'mar' && [...g.t.keys()].every(ES_MAR)) g.fo = JUNTOS; }   // los barcos navegan juntos
-    for (let otra = true; otra;) {
-      otra = false;
-      busca: for (let i = 0; i < grupos.length; i++) for (let j = i + 1; j < grupos.length; j++) {
-        const a = grupos[i], b = grupos[j];
-        if (a.clave !== b.clave || (a.clave && a.clave !== 'mar') || !pisan(caja(a), caja(b))) continue;   // se funden los quietos: tierra con tierra, mar con mar
-        if (b.peso > a.peso) { a.x = b.x; a.y = b.y; a.w = b.w; }   // el fundido se queda en el sitio del mayor (un lugar real, no un punto medio en el mar)
-        for (const [k, c] of b.t) a.t.set(k, (a.t.get(k) || 0) + c);
-        for (const [k, c] of b.res) a.res.set(k, (a.res.get(k) || 0) + c);
-        for (const [k, l] of b.det) a.det.set(k, (a.det.get(k) || []).concat(l));
-        a.peso = iconos(a); grupos.splice(j, 1); otra = true; break busca;
+    for (const g of reparto('mio', puestos, E)) {
+      if (g.pila) {
+        const c = puntoDe(g, 0, 0, W, H, cam); if (!c) continue;
+        const det = [...g.det.values()].flat(), k = [...g.t.entries()].sort((a, b) => b[1] * CU[b[0]].vida - a[1] * CU[a[0]].vida)[0][0];   // el tipo con más fuerza (vida total)
+        const el = pool[used] ??= unidadEl(); used++; ponBandera(el, E.pais); pintaPila(el, k, det.reduce((s, d) => s + d.n, 0), c[0], c[1], det, g.w); el.classList.toggle('mar', !!g.mar);
+        const gi = rumbo(det.filter(d => d.k === el._pila.k), W, H); if (gi) el.firstChild.style.transform = `rotate(${gi.toFixed(1)}deg)`; if (g.clave && g.clave !== 'mar' && !S1sel(det)) el.classList.add('e-' + det[0].estado);
+        continue;
       }
-    }
-    grupos.sort((a, b) => !!a.clave - !!b.clave);   // lo que se mueve, por encima
-    for (const g of grupos) {
-      let filas = itemsDe(g);
-      // Si la fila de iconos se sale del país (o del agua, si son barcos), un solo icono con el total hasta que quepa.
-      // Los barcos, antes de eso, se juntan; y también se comprueba con los que navegan
-      const barcos = g.clave && [...g.t.keys()].every(ES_MAR);
-      if (!g.clave || barcos) {
-        const dueno = byId.get(idAt(...toUV(V3(g.w))).o)?.jug ?? E.pais; [g.x, g.y] = enSuSitio(g.x, g.y, dueno, barcos);
-        const sitios = () => { const L = [], y = g.y - arriba(g.fo, filas.length); filas.forEach(({ r, w }, fila) => { let x = g.x - w / 2; for (const it of r) { if (!it.vacio) L.push([x + it.w / 2, y + fila * altoFila(g.fo)]); x += it.w; } }); return L; };
-        let cab = filas.length === 1 && filas[0].r.length === 1 || cabe(sitios(), dueno, barcos);
-        if (barcos) for (const fo of [JUNTOS, PRIETOS]) if (!cab && g.fo !== fo) { g.fo = fo; g.res.clear(); filas = itemsDe(g); cab = cabe(sitios(), dueno, true); }
-        if (!cab && barcos) { const l = [...g.det.values()][0]?.[0], s = l && marAdentro(sitios(), l.id); if (s) { g.x += s[0]; g.y += s[1]; cab = true; } }
-        if (!cab) {
-          const det = [...g.det.values()].flat(), k = [...g.t.entries()].sort((a, b) => b[1] * CU[b[0]].vida - a[1] * CU[a[0]].vida)[0]?.[0];   // el tipo con más fuerza (vida total)
-          if (k) { const el = pool[used] ??= unidadEl(); used++; ponBandera(el, E.pais); pintaPila(el, k, det.reduce((s, d) => s + d.n, 0), g.x, g.y, det, g.w); el.classList.toggle('mar', !!barcos);
-            const gi = rumbo(det.filter(d => d.k === el._pila.k), W, H); if (gi) el.firstChild.style.transform = `rotate(${gi.toFixed(1)}deg)`; if (g.clave && g.clave !== 'mar' && !S1sel(det)) el.classList.add('e-' + det[0].estado); }
-          continue;
-        }
-      }
-      filas.forEach(({ r, w }, fila) => {
-        let x = g.x - w / 2; const y = g.y - arriba(g.fo, filas.length) + fila * altoFila(g.fo);
+      g.filas.forEach(({ r }) => {
         for (const it of r) {
-          if (it.vacio) { x += it.w; continue; }
+          const c = !it.vacio && puntoDe(g, it.x, it.y, W, H, cam); if (!c) continue;
           const el = pool[used] ??= unidadEl(); used++;
           const img = el.firstChild, src = ICO[it.k].ico;
           if (img.getAttribute('src') !== src) img.setAttribute('src', src);
@@ -3099,49 +3158,37 @@ function drawUnits(W, H, cam) {
           img.style.transform = giro ? `rotate(${giro.toFixed(1)}deg)` : '';
           const gs = it.info.det, est = gs.every(d => d.estado === gs[0].estado) ? gs[0].estado : 'mixto';
           el._info = it.info; el._pila = null; pintaMini(el);
-          el.className = 'ud e-' + est + (g.fo === PRIETOS && it !== filas[0].r[0] ? ' sinfl' : '') + (gs.every(d => SEL.has(d.id)) ? ' sel' : '');
+          el.className = 'ud e-' + est + (g.fo === PRIETOS && it !== g.filas[0].r[0] ? ' sinfl' : '') + (gs.every(d => SEL.has(d.id)) ? ' sel' : '');
           const hp = gs.reduce((s, d) => s + d.hp, 0), hm = gs.reduce((s, d) => s + vidaRef(d), 0), pc = salud(hp, hm);
           const hb = el.children[2]; hb.style.display = CON_ESTADO.has(it.k) || pc < 99.5 || est === 'atacando' ? '' : 'none';
           hb.firstChild.style.width = pc + '%'; hb.className = 'hpb ' + colorSalud(pc);
-          el.style.left = (x + it.w / 2) + 'px'; x += it.w;
-          el.style.top = y + 'px';
-          el.style.display = '';
+          el.style.left = c[0] + 'px'; el.style.top = c[1] + 'px'; el.style.display = '';
         }
       });
     }
     // Tropas enemigas a la vista de alguna unidad tuya: se ve qué hay, no cuántos (eso requiere espionaje)
     const ve = miradas(), vistos = [], fijos = new Set([BLANCO, ...E.g.map(g => g.blanco)].flatMap(b => b?.ids || []));   // fijos: los que atacan tus grupos, con retícula
-    for (const [pais, L] of Object.entries(S.enemigos || {})) for (const e of L) {
-      if (e.hp <= 0 || S.foco === 'economia') continue; const marE = ES_MAR(e.k) && !(e.estado === 'mov' || e.estado === 'regreso'), pe = orbita(e, e.estado === 'combate') || V3(marE ? enAgua(e.pos) : e.pos);
+    if (S.foco !== 'economia') for (const [pais, L] of Object.entries(S.enemigos || {})) for (const e of L) {
+      if (e.hp <= 0) continue; const anda = e.estado === 'mov' || e.estado === 'regreso', marE = ES_MAR(e.k) && !anda, pe = orbita(e, e.estado === 'combate') || V3(marE ? enAgua(e.pos) : e.pos);
       if (!ve(pais, pe)) continue;
-      const w = pe.clone().multiplyScalar(R + .3);
-      if (w.x * cam.x + w.y * cam.y + w.z * cam.z < .15 * R) continue;
-      const v = w.project(camera), x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
-      if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
-      const clave = e._orb ? 'orb' + e.k : marE ? 'mar' : e.estado === 'mov' || e.estado === 'regreso' ? e.estado + (e.estado === 'mov' ? e.obj : e.base).map(x => x.toFixed(4)) : '';
-      let c = vistos.find(c => c.pais === pais && c.clave === clave && Math.hypot(c.x - x, c.y - y) < JUNTAR_PX);
-      if (!c) vistos.push(c = { pais, clave, x, y, w: A3(pe), ks: new Set(), ids: {}, hp: {}, hm: {} });
-      c.ks.add(e.k); (c.ids[e.k] ??= []).push(e.id); c.hp[e.k] = (c.hp[e.k] || 0) + e.hp; c.hm[e.k] = (c.hm[e.k] || 0) + (e.nMax || e.n) * CU[e.k].vida;
+      vistos.push([e, A3(pe), e._orb ? 'orb' + e.k : marE ? 'mar' : anda ? e.estado + (e.estado === 'mov' ? e.obj : e.base).map(x => x.toFixed(4)) : '', false, marE && !e._orb ? e.pos : null, pais]);
     }
-    for (const c of vistos) {
-      const ks = [...c.ks], barcos = c.clave && ks.every(ES_MAR); if (!c.clave || barcos) [c.x, c.y] = enSuSitio(c.x, c.y, c.pais, barcos);
-      const sitios = fo => ks.map((k, i) => { const fila = Math.floor(i / fo.c); return [c.x + (i % fo.c - (Math.min(fo.c, ks.length - fila * fo.c) - 1) / 2) * PASO * fo.f, c.y + fila * altoFila(fo) - arriba(fo, Math.ceil(ks.length / fo.c))]; });
-      let pos = sitios(barcos && c.clave !== 'mar' ? JUNTOS : FORMA), cab = ks.length < 2 || (c.clave && !barcos) || cabe(pos, c.pais, barcos);
-      if (barcos) for (const fo of [JUNTOS, PRIETOS]) if (!cab) cab = cabe(pos = sitios(fo), c.pais, true);   // los barcos, como los tuyos
-      if (!cab && barcos) { const s = marAdentro(pos, c.pais + Object.values(c.ids)[0][0]); if (s) { pos = pos.map(([x, y]) => [x + s[0], y + s[1]]); cab = true; } }
-      if (!cab) {   // no caben: un solo icono, sin cifras (niebla de guerra)
-        const el = poolE[usedE] ??= enemigoEl(); usedE++; const k = ks[0];
-        if (el.firstChild.getAttribute('src') !== ICO[k].ico) el.firstChild.setAttribute('src', ICO[k].ico);
-        el._en = { pais: c.pais, k, ids: Object.values(c.ids).flat(), tipos: Object.entries(c.ids).map(([t, ids]) => [t, ids, c.pais]), w: c.w }; ponBandera(el, c.pais); el.children[2].style.display = 'none'; el.classList.add('pila'); el.classList.toggle('fijado', el._en.ids.some(i => fijos.has(i)));
-        el.style.left = c.x + 'px'; el.style.top = c.y + 'px'; el.style.display = ''; continue;
+    for (const c of reparto('ene', vistos, S.enemigos)) {
+      const ks = [...c.t.keys()], ids = k => c.det.get(k).map(e => e.id), pinta = (k, x, y, en) => {
+        const el = poolE[usedE] ??= enemigoEl(); usedE++; if (el.firstChild.getAttribute('src') !== ICO[k].ico) el.firstChild.setAttribute('src', ICO[k].ico);
+        el._en = en; ponBandera(el, c.pais); el.classList.toggle('pila', !!en.tipos); el.classList.toggle('fijado', en.ids.some(i => fijos.has(i)));
+        el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.display = ''; return el;
+      };
+      if (c.pila) {   // un solo icono con la tira de tipos, sin cifras (niebla de guerra)
+        const p = puntoDe(c, 0, 0, W, H, cam, 60); if (!p) continue;
+        const k = ks.sort((a, b) => ORDEN_ICO.indexOf(a) - ORDEN_ICO.indexOf(b))[0], el = pinta(k, p[0], p[1], { pais: c.pais, k, ids: ks.flatMap(ids), tipos: ks.map(t => [t, ids(t), c.pais]), w: c.w });
+        el.children[2].style.display = 'none'; pintaMini(el, k, ks.map(k => ({ k }))); continue;
       }
-      for (const [i, k] of ks.entries()) {   // en filas de POR_FILA, como las tuyas
-        const [x, y] = pos[i];
-        const el = poolE[usedE] ??= enemigoEl(); usedE++;
-        if (el.firstChild.getAttribute('src') !== ICO[k].ico) el.firstChild.setAttribute('src', ICO[k].ico);
-        el._en = { pais: c.pais, k, ids: c.ids[k], w: c.w }; el.classList.remove('pila'); el.classList.toggle('fijado', c.ids[k].some(i => fijos.has(i))); ponBandera(el, c.pais);
-        const pc = salud(c.hp[k], c.hm[k]); el.children[2].style.display = pc < 99.5 ? '' : 'none'; el.children[2].firstChild.style.width = pc + '%';
-        el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.display = '';
+      const P = huecosDe(c, c.fo);   // en filas, como las tuyas
+      for (const [i, k] of ks.entries()) {
+        const p = puntoDe(c, ...P[i], W, H, cam, 60); if (!p) continue;
+        const el = pinta(k, p[0], p[1], { pais: c.pais, k, ids: ids(k), w: c.w }), G = c.det.get(k), pc = salud(G.reduce((s, e) => s + e.hp, 0), G.reduce((s, e) => s + (e.nMax || e.n) * CU[k].vida, 0));
+        pintaMini(el); el.children[2].style.display = pc < 99.5 ? '' : 'none'; el.children[2].firstChild.style.width = pc + '%';
       }
     }
     // Instalaciones dañadas o destruidas: fuego o cráter y barra de vida
@@ -3176,7 +3223,7 @@ function unidadEn(cx, cy) { // icono bajo el puntero (no captan eventos para no 
     if (el.style.display === 'none' || !(el._info || el._pila)) continue;
     const dx = cx - parseFloat(el.style.left), dy = cy - parseFloat(el.style.top), d = Math.hypot(dx, dy);
     const m = el._pila && el._mini;   // la tira de tipos también cuenta
-    if (Math.abs(dx) > (m && dy > 18 * KI ? 38 : 24) * KI || dy > (m ? 40 : 24) * KI || dy < -(el.children[1].textContent ? 21 * KI + 17 : 24 * KI)) continue;   // el globo de la cifra también cuenta
+    if (Math.abs(dx) > (m && dy > 18 * KI ? 38 : 24) * KI || dy > (m ? 22 + 18 * (el._mf || 1) : 24) * KI || dy < -(el.children[1].textContent ? 21 * KI + 17 : 24 * KI)) continue;   // el globo de la cifra también cuenta
     if (d < bd) { bd = d; best = el; }
   }
   return best;
