@@ -12,6 +12,7 @@ aloja varios proyectos independientes que **no comparten código** entre sí.
 | `recetario/` | **ZampiFood**: recetas para una dieta médica baja en FODMAP | [recetario/CLAUDE.md](recetario/CLAUDE.md) |
 | `navidad/` | **Bonitu Navidad**: árbol de Navidad pixel art que se decora y se descarga, en bonitu.es/navidad/ | [navidad/CLAUDE.md](navidad/CLAUDE.md) |
 | `global-war/` | **Global War**: juego de estrategia de conquista mundial sobre un globo 3D, en bonitu.es/global-war/. Es una copia generada desde su propio proyecto: no se edita aquí | [global-war/CLAUDE.md](global-war/CLAUDE.md) |
+| `meca/` | **Meca**: juego de mecanografía para niños con estética de plataformas retro (bonitu.es/meca/) | [meca/CLAUDE.md](meca/CLAUDE.md) |
 | `aviso-legal.html`, `privacidad.html`, `cookies.html` | Páginas legales de Bonitu Plays | — |
 | `referencias/` | Imagen de referencia visual original del juego | — |
 

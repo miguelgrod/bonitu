@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Meca — Bonitu</title>
+  <meta name="description" content="Juego de mecanografía para niños: teclea las letras antes de que la tubería se las trague.">
+  <meta name="theme-color" content="#5c94fc">
+  <!-- Icono: un bloque dorado pixelado -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%237a4000' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23ffd700' d='M1 1h6v6H1z'/%3E%3Cpath fill='%237a4000' d='M3 2h2v1h1v1H5v1H4V3H3zM4 6h1v1H4z'/%3E%3C/svg%3E">
+
+  <!-- Única dependencia externa: la fuente pixelada "Press Start 2P" -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+
+  <link rel="stylesheet" href="css/styles.css">
+  <!-- Scripts clásicos (no módulos): también funciona abriendo index.html con doble clic -->
+  <script src="js/frases.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <!-- Decorado: nubes y colinas -->
+  <div class="decorado" aria-hidden="true">
+    <div class="nube" style="--y: 14vh; --t: 70s; --d: -10s; --s: 1"></div>
+    <div class="nube" style="--y: 26vh; --t: 95s; --d: -55s; --s: .7"></div>
+    <div class="nube" style="--y: 8vh;  --t: 120s; --d: -85s; --s: 1.2"></div>
+    <div class="colinas"></div>
+  </div>
+
+  <!-- Marcador -->
+  <header class="hud">
+    <div class="hud__dato"><span class="hud__etiqueta">PUNTOS</span><span class="hud__valor" id="puntos">0</span></div>
+    <div class="hud__dato"><span class="hud__etiqueta">NIVEL</span><span class="hud__valor" id="nivel">1</span></div>
+    <div class="hud__dato"><span class="hud__etiqueta">ERRORES</span><span class="hud__valor" id="errores">0/20</span></div>
+    <div class="hud__dato"><span class="hud__etiqueta">MEJOR</span><span class="hud__valor" id="record">0</span></div>
+    <button type="button" class="hud__boton" id="btn-sonido" aria-pressed="true" aria-label="Sonido" title="Sonido">🔊</button>
+  </header>
+
+  <!-- Escenario: próxima letra + pista por la que pasan las frases -->
+  <main class="escenario">
+    <div class="siguiente">
+      <span class="siguiente__etiqueta">TECLEA</span>
+      <span class="siguiente__bloque" id="siguiente" aria-hidden="true"></span>
+    </div>
+
+    <div class="pista" id="pista">
+      <div class="capa-frases" id="capa-frases"></div>
+      <!-- La tubería se traga las letras: si entra una sin teclear, se acaba la partida -->
+      <div class="tuberia" id="tuberia" aria-hidden="true">
+        <div class="tuberia__cuerpo"></div>
+        <div class="tuberia__boca"></div>
+      </div>
+    </div>
+
+    <!-- Para lectores de pantalla: la frase de cada nivel -->
+    <p class="vh" id="anuncio" aria-live="polite"></p>
+  </main>
+
+  <!-- Suelo de ladrillos con el protagonista -->
+  <div class="suelo" aria-hidden="true">
+    <svg class="heroe" id="heroe" viewBox="0 0 12 14" shape-rendering="crispEdges">
+      <!-- gorra -->
+      <path fill="#1f8f87" d="M4 0h4v1H4z"/>
+      <path fill="#4ecdc4" d="M3 1h6v1H3zM3 2h8v1H3z"/>
+      <!-- cara -->
+      <path fill="#f5c08a" d="M3 3h6v3H3zM4 6h4v1H4z"/>
+      <path fill="#5a3010" d="M3 3h1v2H3z"/>
+      <path fill="#1a1a2e" d="M5 4h1v1H5zM7 4h1v1H7z"/>
+      <path fill="#c0392b" d="M5 6h2v1H5z"/>
+      <!-- camiseta y brazos -->
+      <path fill="#ffd700" d="M2 7h8v3H2z"/>
+      <path fill="#e89000" d="M2 9h8v1H2z"/>
+      <path fill="#f5c08a" d="M1 8h1v2H1zM10 8h1v2h-1z"/>
+      <!-- pantalón, piernas y zapatillas -->
+      <path fill="#1a2b5e" d="M3 10h6v1H3zM3 11h2v1H3zM7 11h2v1H7z"/>
+      <path fill="#f5c08a" d="M3 12h2v1H3zM7 12h2v1H7z"/>
+      <path fill="#7a4000" d="M2 13h3v1H2zM7 13h3v1H7z"/>
+    </svg>
+  </div>
+
+  <!-- Campo invisible que recibe lo que se teclea (también abre el teclado en móvil) -->
+  <input class="teclado" id="teclado" type="text" autocomplete="off" autocorrect="off"
+         autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="Escribe aquí las letras">
+
+  <!-- Aviso grande al subir de nivel -->
+  <div class="aviso-nivel" id="aviso-nivel" aria-hidden="true"></div>
+
+  <!-- PANTALLA DE INICIO -->
+  <section class="pantalla" id="pantalla-inicio" aria-labelledby="titulo-juego">
+    <div class="panel">
+      <h1 class="titulo-juego" id="titulo-juego">MECA</h1>
+      <p class="subtitulo">¡Teclea las letras antes de que la tubería se las trague!</p>
+      <ul class="instrucciones">
+        <li><span aria-hidden="true">⌨️</span><span>Escribe la frase que llega por la derecha, letra a letra.</span></li>
+        <li><span aria-hidden="true">🪙</span><span>Cada letra acertada suma 1 punto. Cada error resta 1.</span></li>
+        <li><span aria-hidden="true">⭐</span><span>Cada frase completa es un nivel nuevo: +100 puntos, y todo va más rápido.</span></li>
+        <li><span aria-hidden="true">💥</span><span>Pierdes si una letra entra en la tubería sin teclear o si llegas a 20 errores.</span></li>
+      </ul>
+      <p class="record-inicio">TU MEJOR MARCA: <span id="record-inicio">0</span></p>
+      <button type="button" class="boton" id="btn-jugar" autofocus>¡A JUGAR!</button>
+      <a class="volver" href="../">← Volver a Bonitu</a>
+    </div>
+  </section>
+
+  <!-- PAUSA -->
+  <section class="pantalla" id="pantalla-pausa" aria-labelledby="titulo-pausa" hidden>
+    <div class="panel">
+      <h2 class="titulo-pantalla" id="titulo-pausa">PAUSA</h2>
+      <button type="button" class="boton" id="btn-seguir">SEGUIR</button>
+    </div>
+  </section>
+
+  <!-- FIN DE LA PARTIDA -->
+  <section class="pantalla" id="pantalla-fin" aria-labelledby="titulo-fin" hidden>
+    <div class="panel">
+      <h2 class="titulo-pantalla" id="titulo-fin">FIN DEL JUEGO</h2>
+      <p class="motivo" id="motivo"></p>
+      <p class="nuevo-record" id="nuevo-record" hidden>¡NUEVA MEJOR MARCA!</p>
+      <dl class="resumen">
+        <div><dt>PUNTOS</dt><dd id="fin-puntos">0</dd></div>
+        <div><dt>NIVEL</dt><dd id="fin-nivel">1</dd></div>
+        <div><dt>ACIERTOS</dt><dd id="fin-aciertos">0</dd></div>
+        <div><dt>ERRORES</dt><dd id="fin-errores">0</dd></div>
+      </dl>
+      <button type="button" class="boton" id="btn-otra">JUGAR OTRA VEZ</button>
+      <a class="volver" href="../">← Volver a Bonitu</a>
+    </div>
+  </section>
+
+  <noscript>
+    <p class="sin-js">Este juego necesita JavaScript para funcionar.</p>
+  </noscript>
+</body>
+</html>
