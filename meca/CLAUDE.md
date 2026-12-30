@@ -41,7 +41,13 @@ trivial.**
 - Se muestra el top 10 del mes (`created_at >= día 1`), con la fila recién
   guardada resaltada. El nombre se pinta con `textContent`, nunca como HTML.
 - El último nombre usado se recuerda en `localStorage` (`meca:nombre`).
-- Sección 10 de `js/app.js`. La clave es la pública (rol `anon`), igual que en
+- **Página `clasificacion/`** (bonitu.es/meca/clasificacion/, sin tilde en la
+  URL): las 100 mejores puntuaciones **de todos los tiempos; no se reinicia cada
+  mes** (lo pidió Miguel). Se enlaza desde la pantalla de inicio. La pantalla
+  final del juego, en cambio, muestra el top 10 del mes.
+- El acceso a Supabase está en `js/supabase.js` (`window.MecaClasificacion`,
+  con `leer({ desde, limite })` y `guardar(nombre, puntos, nivel)`), compartido
+  por el juego y la página. La clave es la pública (rol `anon`), igual que en
   `js/engine.js`.
 
 SQL de la tabla (lo ejecuta Miguel en Supabase; Claude no tiene acceso):
@@ -71,7 +77,10 @@ también se aplica a esta tabla.
 index.html      Pantallas (inicio, pausa, fin con clasificación), marcador, pista y protagonista (SVG inline)
 css/styles.css  Estética de plataformas retro, en la línea de 3 en Raya y Ahorcado de Bonitu Plays
 js/frases.js    Banco de frases: window.MecaFrases = { faciles, medias, dificiles }
-js/app.js       Lógica: bucle de animación, entrada, puntuación, sonido, clasificación (Supabase)
+js/supabase.js  Acceso a la tabla meca_scores: window.MecaClasificacion
+js/app.js       Lógica: bucle de animación, entrada, puntuación, sonido, guardado en la clasificación
+js/clasificacion.js        Lógica de la página de clasificación
+clasificacion/index.html   Página de clasificación de todos los tiempos (usa ../css y ../js)
 ```
 
 Los ajustes están como constantes al principio de `js/app.js`:

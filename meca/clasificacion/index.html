@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Clasificación — Meca</title>
+  <meta name="description" content="Las mejores puntuaciones de Meca, el juego de mecanografía para niños de Bonitu.">
+  <meta name="theme-color" content="#5c94fc">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%237a4000' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23ffd700' d='M1 1h6v6H1z'/%3E%3Cpath fill='%237a4000' d='M3 2h2v1h1v1H5v1H4V3H3zM4 6h1v1H4z'/%3E%3C/svg%3E">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
+
+  <link rel="stylesheet" href="../css/styles.css">
+  <script src="../js/supabase.js" defer></script>
+  <script src="../js/clasificacion.js" defer></script>
+</head>
+<body class="pagina-clasificacion">
+  <div class="decorado" aria-hidden="true">
+    <div class="nube" style="--y: 14vh; --t: 70s; --d: -10s; --s: 1"></div>
+    <div class="nube" style="--y: 30vh; --t: 95s; --d: -55s; --s: .7"></div>
+    <div class="nube" style="--y: 8vh;  --t: 120s; --d: -85s; --s: 1.2"></div>
+    <div class="colinas"></div>
+  </div>
+  <div class="suelo" aria-hidden="true"></div>
+
+  <main class="panel panel--pagina">
+    <h1 class="titulo-pantalla">LOS MEJORES DE MECA</h1>
+    <p class="subtitulo">Clasificación de todos los tiempos: las 100 mejores puntuaciones.</p>
+
+    <section class="clasificacion" aria-labelledby="titulo-tabla">
+      <h2 class="vh" id="titulo-tabla">Clasificación</h2>
+      <div class="clasificacion__cabecera" aria-hidden="true">
+        <span>#</span><span>NOMBRE</span><span>NIVEL</span><span>PUNTOS</span><span class="clasificacion__fecha">FECHA</span>
+      </div>
+      <ol class="clasificacion__lista clasificacion__lista--pagina" id="lista-clasificacion"></ol>
+      <p class="clasificacion__estado" id="estado-clasificacion" role="status">Cargando…</p>
+    </section>
+
+    <a class="boton" href="../">¡A JUGAR!</a>
+  </main>
+</body>
+</html>

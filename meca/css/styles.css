@@ -656,3 +656,64 @@ body {
 .clasificacion__nivel { color: rgba(255, 255, 255, .6); }
 .clasificacion__puntos { color: var(--oro); }
 .clasificacion__fila--mia { color: var(--oro); animation: latido .5s ease-in-out 4 alternate; }
+
+
+/* ---------- Página de clasificación (clasificacion/index.html) ---------- */
+
+.pagina-clasificacion {
+  overflow-y: auto;
+  min-height: 100%;
+}
+
+.panel--pagina {
+  position: relative;
+  z-index: 2;
+  width: min(calc(100% - 32px), 760px);
+  max-height: none;
+  margin: clamp(24px, 6vh, 64px) auto calc(var(--alto-suelo) + 32px);
+  background: rgba(8, 12, 30, .94);
+}
+
+/* Columnas medidas en caracteres de la fuente pixelada (cada carácter mide 1 --fs de ancho),
+   iguales en la cabecera y en las filas aunque su letra tenga otro tamaño */
+.clasificacion__cabecera,
+.clasificacion__lista--pagina .clasificacion__fila {
+  --fs: clamp(8px, 1.4vw, 11px);
+  grid-template-columns: calc(var(--fs) * 3) 1fr calc(var(--fs) * 6.5) calc(var(--fs) * 5.5) calc(var(--fs) * 10.5);
+}
+.clasificacion__lista--pagina .clasificacion__fila { font-size: var(--fs); }
+.clasificacion__lista--pagina .clasificacion__nivel,
+.clasificacion__lista--pagina .clasificacion__puntos,
+.clasificacion__fecha { white-space: nowrap; }
+
+.clasificacion__cabecera {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 10px;
+  font-size: clamp(7px, 1.2vw, 9px);
+  text-align: left;
+  color: rgba(255, 255, 255, .6);
+  border-bottom: 2px solid rgba(255, 255, 255, .3);
+}
+
+.clasificacion__lista--pagina { gap: 12px; }
+.clasificacion__lista--pagina .clasificacion__nivel,
+.clasificacion__lista--pagina .clasificacion__puntos { text-align: right; }
+.clasificacion__cabecera span:nth-child(3),
+.clasificacion__cabecera span:nth-child(4) { text-align: right; }
+.clasificacion__fecha { color: rgba(255, 255, 255, .5); text-align: right; }
+
+.clasificacion__fila--podio .clasificacion__nombre { color: var(--oro); }
+
+/* En pantallas estrechas no cabe la fecha */
+@media (max-width: 560px) {
+  .clasificacion__cabecera,
+  .clasificacion__lista--pagina .clasificacion__fila {
+    grid-template-columns: calc(var(--fs) * 3) 1fr calc(var(--fs) * 6.5) calc(var(--fs) * 5.5);
+  }
+  .clasificacion__fecha { display: none; }
+}
+
+/* La página puede ser más alta que la pantalla: el suelo se queda abajo, detrás */
+.pagina-clasificacion .suelo { position: fixed; }
+.pagina-clasificacion .boton { text-decoration: none; }

@@ -43,16 +43,7 @@
   const CLAVE_SONIDO = 'meca:sonido';
   const CLAVE_NOMBRE = 'meca:nombre';
 
-  /**
-   * Clasificación pública: tabla propia de Meca (meca_scores) en el mismo proyecto
-   * de Supabase que Bonitu Plays, pero independiente de su tabla scores.
-   * La clave es la pública (rol anon), pensada para ir en el navegador.
-   */
-  const SB_URL = 'https://hhhitgcolifdlbrnfthz.supabase.co';
-  const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhoaGl0Z2NvbGlmZGxicm5mdGh6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQwNDMzNjIsImV4cCI6MjA4OTYxOTM2Mn0.LZh0gTPVCpsOSf5liy42z-Qv_AKssBjF-7V3z-KCGFQ';
-  const SB_TABLA = `${SB_URL}/rest/v1/meca_scores`;
-  const SB_CABECERAS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' };
-  /** Filas que se muestran en la clasificación del mes. */
+  /** Filas de la clasificación del mes en la pantalla final (el acceso a Supabase está en js/supabase.js). */
   const TOP = 10;
 
   const FRASES = window.MecaFrases ?? { faciles: ['hola'], medias: ['hola'], dificiles: ['hola'] };
@@ -498,23 +489,8 @@
     return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-01`;
   }
 
-  async function leerClasificacion() {
-    const url = `${SB_TABLA}?select=id,name,score,level&created_at=gte.${inicioDeMes()}&order=score.desc,created_at.asc&limit=${TOP}`;
-    const r = await fetch(url, { headers: SB_CABECERAS });
-    if (!r.ok) throw new Error(`clasificación: ${r.status}`);
-    return r.json();
-  }
-
-  async function guardarPuntuacion(nombre, puntosPartida, nivelPartida) {
-    const r = await fetch(SB_TABLA, {
-      method: 'POST',
-      headers: { ...SB_CABECERAS, Prefer: 'return=representation' },
-      body: JSON.stringify({ name: nombre, score: puntosPartida, level: nivelPartida }),
-    });
-    if (!r.ok) throw new Error(`guardar: ${r.status}`);
-    const filas = await r.json();
-    return filas[0] ?? null;
-  }
+  const leerClasificacion = () => window.MecaClasificacion.leer({ desde: inicioDeMes(), limite: TOP });
+  const guardarPuntuacion = (...args) => window.MecaClasificacion.guardar(...args);
 
   /** Pinta la clasificación. idPropio resalta la fila recién guardada. */
   async function cargarClasificacion(idPropio = null) {
