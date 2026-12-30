@@ -24,18 +24,54 @@ Decisiones mías, no pedidas, que Miguel puede cambiar:
   nivel. Lo que acaba ganando es la velocidad, que sube en cada nivel.
 - Frases por tramos: fáciles en los niveles 1–3, medias en 4–7 y difíciles a
   partir del 8 (`js/frases.js`).
-- La mejor marca se guarda solo en el navegador (`localStorage`, clave
-  `meca:record`). **No hay servidor, clasificación ni recogida de datos.** Si
-  algún día se quiere una clasificación, ojo: el público son menores (ver Legal
-  en `docs/BONITU-PLAYS.md`).
+- La mejor marca personal ("MEJOR" en el marcador) se guarda en el navegador
+  (`localStorage`, clave `meca:record`).
+
+## Clasificación pública (pedida por Miguel el 2026-12-30)
+
+Meca tiene **su propia clasificación y su propia puntuación, independientes de
+las de Bonitu Plays**: tabla `meca_scores` en el mismo proyecto de Supabase
+(`hhhitgcolifdlbrnfthz`). **Nunca la mezcles con la tabla `scores` del
+trivial.**
+
+- En la pantalla final: nombre o alias (20 caracteres como máximo) y la casilla
+  obligatoria "Soy adulto y estoy acompañando en el juego a un menor" (el
+  público son menores; ver Legal en `docs/BONITU-PLAYS.md`). El formulario solo
+  aparece con más de 0 puntos y se puede guardar una vez por partida.
+- Se muestra el top 10 del mes (`created_at >= día 1`), con la fila recién
+  guardada resaltada. El nombre se pinta con `textContent`, nunca como HTML.
+- El último nombre usado se recuerda en `localStorage` (`meca:nombre`).
+- Sección 10 de `js/app.js`. La clave es la pública (rol `anon`), igual que en
+  `js/engine.js`.
+
+SQL de la tabla (lo ejecuta Miguel en Supabase; Claude no tiene acceso):
+
+```sql
+create table public.meca_scores (
+  id bigint generated always as identity primary key,
+  name text not null check (char_length(name) between 1 and 20),
+  score integer not null,
+  level integer not null,
+  created_at timestamptz not null default now()
+);
+alter table public.meca_scores enable row level security;
+create policy "leer" on public.meca_scores for select to anon using (true);
+create policy "insertar" on public.meca_scores for insert to anon with check (true);
+```
+
+Limitaciones conocidas: cualquiera puede insertar puntuaciones inventadas (la
+clave anon está en el navegador) y no hay moderación de nombres. Es el mismo
+riesgo que en Bonitu Plays. La política de privacidad de bonitu.es cubre
+"nombre y puntuación del marcador", con 24 meses de conservación, y eso
+también se aplica a esta tabla.
 
 ## Archivos
 
 ```
-index.html      Pantallas (inicio, pausa, fin), marcador, pista y protagonista (SVG inline)
+index.html      Pantallas (inicio, pausa, fin con clasificación), marcador, pista y protagonista (SVG inline)
 css/styles.css  Estética de plataformas retro, en la línea de 3 en Raya y Ahorcado de Bonitu Plays
 js/frases.js    Banco de frases: window.MecaFrases = { faciles, medias, dificiles }
-js/app.js       Lógica: bucle de animación, entrada, puntuación, sonido
+js/app.js       Lógica: bucle de animación, entrada, puntuación, sonido, clasificación (Supabase)
 ```
 
 Los ajustes están como constantes al principio de `js/app.js`:
@@ -61,7 +97,7 @@ visibles en la pista) y `LIMITE` (ancho de la tubería).
 ## Convenciones
 
 - Sin build ni dependencias; scripts clásicos (funciona con doble clic).
-  La única dependencia externa es Press Start 2P de Google Fonts.
+  Servicios externos: Press Start 2P de Google Fonts y Supabase (clasificación).
 - **Press Start 2P no tiene mayúsculas con tilde** (sale «RéCORD»). Evita
   textos en mayúsculas con tilde: por eso el marcador dice «MEJOR».
 - Diseño de plataformas genérico (nubes, colinas, ladrillos, tuberías,

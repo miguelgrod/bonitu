@@ -41,6 +41,19 @@
 
   const CLAVE_RECORD = 'meca:record';
   const CLAVE_SONIDO = 'meca:sonido';
+  const CLAVE_NOMBRE = 'meca:nombre';
+
+  /**
+   * Clasificación pública: tabla propia de Meca (meca_scores) en el mismo proyecto
+   * de Supabase que Bonitu Plays, pero independiente de su tabla scores.
+   * La clave es la pública (rol anon), pensada para ir en el navegador.
+   */
+  const SB_URL = 'https://hhhitgcolifdlbrnfthz.supabase.co';
+  const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhoaGl0Z2NvbGlmZGxicm5mdGh6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQwNDMzNjIsImV4cCI6MjA4OTYxOTM2Mn0.LZh0gTPVCpsOSf5liy42z-Qv_AKssBjF-7V3z-KCGFQ';
+  const SB_TABLA = `${SB_URL}/rest/v1/meca_scores`;
+  const SB_CABECERAS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' };
+  /** Filas que se muestran en la clasificación del mes. */
+  const TOP = 10;
 
   const FRASES = window.MecaFrases ?? { faciles: ['hola'], medias: ['hola'], dificiles: ['hola'] };
 
@@ -329,6 +342,8 @@
     $('#fin-nivel').textContent = nivel;
     $('#fin-aciertos').textContent = aciertos;
     $('#fin-errores').textContent = errores;
+    prepararGuardado();
+    cargarClasificacion();
 
     // Pequeña espera para que se vea qué ha pasado antes de tapar la pista
     setTimeout(() => {
@@ -464,7 +479,115 @@
   window.addEventListener('resize', medir);
 
 
-  /* ---------- 10. Botones y arranque ---------------------------------- */
+  /* ---------- 10. Clasificación pública (Supabase) -------------------- */
+
+  /** Partida que se puede guardar: { puntos, nivel, guardada }. */
+  let ultimaPartida = null;
+
+  const formGuardar = $('#form-guardar');
+  const inputNombre = $('#nombre');
+  const casillaAdulto = $('#adulto');
+  const btnGuardar = $('#btn-guardar');
+  const estadoGuardar = $('#estado-guardar');
+  const listaClasificacion = $('#lista-clasificacion');
+  const estadoClasificacion = $('#estado-clasificacion');
+
+  /** Primer día del mes actual (AAAA-MM-01): la clasificación es mensual. */
+  function inicioDeMes() {
+    const hoy = new Date();
+    return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-01`;
+  }
+
+  async function leerClasificacion() {
+    const url = `${SB_TABLA}?select=id,name,score,level&created_at=gte.${inicioDeMes()}&order=score.desc,created_at.asc&limit=${TOP}`;
+    const r = await fetch(url, { headers: SB_CABECERAS });
+    if (!r.ok) throw new Error(`clasificación: ${r.status}`);
+    return r.json();
+  }
+
+  async function guardarPuntuacion(nombre, puntosPartida, nivelPartida) {
+    const r = await fetch(SB_TABLA, {
+      method: 'POST',
+      headers: { ...SB_CABECERAS, Prefer: 'return=representation' },
+      body: JSON.stringify({ name: nombre, score: puntosPartida, level: nivelPartida }),
+    });
+    if (!r.ok) throw new Error(`guardar: ${r.status}`);
+    const filas = await r.json();
+    return filas[0] ?? null;
+  }
+
+  /** Pinta la clasificación. idPropio resalta la fila recién guardada. */
+  async function cargarClasificacion(idPropio = null) {
+    estadoClasificacion.textContent = 'Cargando…';
+    listaClasificacion.textContent = '';
+    try {
+      const filas = await leerClasificacion();
+      filas.forEach((f, i) => {
+        const li = document.createElement('li');
+        li.className = 'clasificacion__fila';
+        if (idPropio !== null && f.id === idPropio) li.classList.add('clasificacion__fila--mia');
+        const celdasFila = [
+          ['clasificacion__pos', `${i + 1}.`],
+          ['clasificacion__nombre', f.name],       // textContent: el nombre nunca se interpreta como HTML
+          ['clasificacion__nivel', `niv ${f.level}`],
+          ['clasificacion__puntos', f.score],
+        ];
+        celdasFila.forEach(([clase, texto]) => {
+          const s = document.createElement('span');
+          s.className = clase;
+          s.textContent = texto;
+          li.appendChild(s);
+        });
+        listaClasificacion.appendChild(li);
+      });
+      estadoClasificacion.textContent = filas.length ? '' : 'Aún no hay puntuaciones este mes. ¡Sé el primero!';
+    } catch (err) {
+      console.warn('No se pudo cargar la clasificación:', err);
+      estadoClasificacion.textContent = 'No se pudo cargar la clasificación.';
+    }
+  }
+
+  /** Al acabar la partida: el formulario solo aparece con más de 0 puntos. */
+  function prepararGuardado() {
+    ultimaPartida = { puntos, nivel, guardada: false };
+    formGuardar.hidden = puntos <= 0;
+    btnGuardar.disabled = false;
+    estadoGuardar.textContent = '';
+    if (!inputNombre.value) inputNombre.value = leer(CLAVE_NOMBRE) ?? '';
+  }
+
+  formGuardar.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!ultimaPartida || ultimaPartida.guardada) return;
+    const nombre = inputNombre.value.trim().replace(/\s+/g, ' ');
+    if (!nombre) {
+      estadoGuardar.textContent = 'Escribe un nombre o alias.';
+      inputNombre.focus();
+      return;
+    }
+    if (!casillaAdulto.checked) {
+      estadoGuardar.textContent = 'Un adulto tiene que marcar la casilla para guardar.';
+      casillaAdulto.focus();
+      return;
+    }
+    btnGuardar.disabled = true;
+    estadoGuardar.textContent = 'Guardando…';
+    try {
+      const fila = await guardarPuntuacion(nombre, ultimaPartida.puntos, ultimaPartida.nivel);
+      ultimaPartida.guardada = true;
+      guardar(CLAVE_NOMBRE, nombre);
+      formGuardar.hidden = true;
+      await cargarClasificacion(fila?.id ?? null);
+      estadoClasificacion.textContent = '¡Puntuación guardada!';
+    } catch (err) {
+      console.warn('No se pudo guardar la puntuación:', err);
+      estadoGuardar.textContent = 'No se pudo guardar. Inténtalo otra vez.';
+      btnGuardar.disabled = false;
+    }
+  });
+
+
+  /* ---------- 11. Botones y arranque ---------------------------------- */
 
   $('#btn-jugar').addEventListener('click', empezar);
   $('#btn-otra').addEventListener('click', empezar);

@@ -123,6 +123,30 @@
         <div><dt>ACIERTOS</dt><dd id="fin-aciertos">0</dd></div>
         <div><dt>ERRORES</dt><dd id="fin-errores">0</dd></div>
       </dl>
+
+      <!-- Guardar en la clasificación pública de Meca (tabla meca_scores de Supabase) -->
+      <form class="guardar" id="form-guardar" novalidate hidden>
+        <label class="guardar__etiqueta" for="nombre">Tu nombre o alias</label>
+        <input class="guardar__nombre" id="nombre" type="text" maxlength="20" autocomplete="off"
+               autocorrect="off" spellcheck="false" enterkeyhint="send">
+        <p class="guardar__nota">
+          Se verá en la clasificación pública. Usa un alias si prefieres no poner tu nombre real.
+          <a href="../privacidad.html" target="_blank" rel="noopener">Privacidad</a>
+        </p>
+        <label class="guardar__adulto">
+          <input type="checkbox" id="adulto">
+          <span>Soy adulto y estoy acompañando en el juego a un menor</span>
+        </label>
+        <button type="submit" class="boton boton--pequeno" id="btn-guardar">GUARDAR</button>
+        <p class="guardar__estado" id="estado-guardar" role="status"></p>
+      </form>
+
+      <section class="clasificacion" aria-labelledby="titulo-clasificacion">
+        <h3 class="clasificacion__titulo" id="titulo-clasificacion">TOP 10 DEL MES</h3>
+        <ol class="clasificacion__lista" id="lista-clasificacion"></ol>
+        <p class="clasificacion__estado" id="estado-clasificacion" role="status"></p>
+      </section>
+
       <button type="button" class="boton" id="btn-otra">JUGAR OTRA VEZ</button>
     </div>
   </section>
