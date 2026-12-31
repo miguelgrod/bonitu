@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { crearMotor } from './diplomacia.js?v=105';   // motor diplomático sin conexión (sube su ?v= junto con V)
+import { crearMotor } from './diplomacia.js?v=106';   // motor diplomático sin conexión (sube su ?v= junto con V)
 
 // ---------- Constantes ----------
 const R = 100;                     // radio del globo (100 unidades = 6371 km)
@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=105';
+const V = 'v=106';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2663,36 +2663,60 @@ function confirma(titulo, texto, ok = 'Confirmar') {
 $('confirma').addEventListener('click', e => { if (!confirmaLista()) return; if (e.target.closest('[data-si]')) confirmaFin?.(true); else if (e.target.closest('[data-no]')) confirmaFin?.(false); });
 $('velo2').addEventListener('click', () => { if (confirmaLista()) confirmaFin?.(false); });
 function lanzar(L, p, conf, bl = null, sitio = null) {   // bl: contra una unidad concreta (p es donde está ahora); sitio: como en ordenar()
-  const yo = S.jugador.pais, suelo = sitio?.contra || byId.get(idAt(...toUV(p)).o)?.jug, sob = bl ? bl.pais : suelo, km = g => angKm(V3(g.pos), p);
-  if (suelo === yo) { aviso('Ese punto está en tu territorio: elige un objetivo extranjero', 'malo'); return; }
+  const yo = S.jugador.pais, suelo = sitio?.contra || byId.get(idAt(...toUV(p)).o)?.jug;
+  if (suelo === yo && !bl) {   // en tu territorio, solo contra tropas enemigas que tengas a la vista: el misil va a por la más cercana al punto
+    const e = enemigoCerca(p, Math.max(12, Math.min(150, 70 / ESC * RT)), true);   // a 70 px como mucho: con el dedo es fácil no acertar en el icono
+    if (!e) { aviso('En tu territorio solo puedes lanzar misiles contra tropas enemigas: no ves ninguna en ese punto', 'malo'); return; }
+    p = V3(e.pos); bl = { pais: e.pais, k: e.k, ids: guarnicion(e.pais).filter(x => x.k === e.k && x.hp > 0 && angKm(V3(x.pos), p) < 2).map(x => x.id) };
+  }
+  const sob = bl ? bl.pais : suelo, km = g => angKm(V3(g.pos), p);
   if (sob && estadoDiplo(sob) === 'alianza') { aviso(`${SOB.get(sob).nombre} es tu aliado: rompe la alianza antes de atacarlo`, 'malo'); return; }
   const fuera = L.filter(g => km(g) > CU[g.k].alcance_km);
   if (fuera.length) aviso(`Fuera de alcance: ${fuera.map(g => `${ICO[g.k].nom.toLowerCase()} (alcance ${fmt(CU[g.k].alcance_km)} km, el objetivo está a ${fmt(km(g))} km)`).join('; ')}`, 'malo');
   L = L.filter(g => km(g) <= CU[g.k].alcance_km && !enViaje(g)); if (!L.length) { apuntar(false); pintaOrdenes(); return; }
   if (!conf) {
     const nuc = L.filter(g => CU[g.k].misil.nuclear), cant = Math.min(CANT || Infinity, L.reduce((s, g) => s + g.n, 0)), paz = sob && !S.guerra?.[sob], nom = bl ? enBlanco(bl, p) : sitio?.nom || nombreLugar(p);
-    if (nuc.length || paz) {
+    const mio = suelo === yo ? loMio(p, Math.max(...L.map(g => CU[g.k].misil.radio_km)), L) : '';
+    if (nuc.length || paz || mio) {
       const kt = Math.max(...L.map(g => CU[g.k].misil.kt || 0));
-      confirma(nuc.length ? 'Lanzar un arma nuclear' : `Atacar a ${SOB.get(sob).nombre}`,
-        `Vas a lanzar ${fmt(cant)} ${cant === 1 ? 'misil' : 'misiles'} sobre <b>${esc(nom)}</b>${nuc.length ? `, con cabezas de hasta ${kt >= 1000 ? fmt(kt / 1000) + ' Mt' : fmt(kt) + ' kt'}. Arrasará la zona y <b>el mundo entero te condenará</b>` : ''}.${paz ? ` Estás en paz con ${esc(SOB.get(sob).nombre)}: <b>entrarás en guerra</b> y sus aliados reaccionarán.` : ''} No se puede deshacer.`,
-        nuc.length ? 'Lanzar' : 'Atacar').then(si => { if (si) lanzar(L, p, true, bl, sitio); else { apuntar(false); pintaOrdenes(); } });
+      confirma(nuc.length ? 'Lanzar un arma nuclear' : paz ? `Atacar a ${SOB.get(sob).nombre}` : 'Lanzar sobre tu territorio',
+        `Vas a lanzar ${fmt(cant)} ${cant === 1 ? 'misil' : 'misiles'} sobre <b>${esc(nom)}</b>${nuc.length ? `, con cabezas de hasta ${kt >= 1000 ? fmt(kt / 1000) + ' Mt' : fmt(kt) + ' kt'}. Arrasará la zona y <b>el mundo entero te condenará</b>` : ''}.${paz ? ` Estás en paz con ${esc(SOB.get(sob).nombre)}: <b>entrarás en guerra</b> y sus aliados reaccionarán.` : ''}${mio ? ` <b>También dañará lo tuyo</b>: ${mio}.` : ''} No se puede deshacer.`,
+        nuc.length || !paz ? 'Lanzar' : 'Atacar').then(si => { if (si) lanzar(L, p, true, bl, sitio); else { apuntar(false); pintaOrdenes(); } });
       return;
     }
   }
   L = separa(L, Math.min(CANT || Infinity, L.reduce((s, g) => s + g.n, 0)));
   const E = ejercito(), t = ahora(), nombre = bl ? enBlanco(bl, p) : sitio?.nom || nombreLugar(p); let n = 0, llega = 0;
   for (const g of L) {
-    const c = CU[g.k], sale = t + prepara(g.k), v = { k: g.k, n: g.n, de: [...g.pos], a: A3(p), sale, llega: sale + Math.max(VUELO_MIN_H, km(g) / c.misil.vuelo_kmh) * 36e5, nombre, pais: sob || null, ...(sob ? { contra: sob } : {}) };
+    const c = CU[g.k], sale = t + prepara(g.k), v = { k: g.k, n: g.n, de: [...g.pos], a: A3(p), sale, llega: sale + Math.max(VUELO_MIN_H, km(g) / c.misil.vuelo_kmh) * 36e5, nombre, pais: sob || null, ...(sob ? { contra: sob } : {}), ...(bl ? { blanco: { pais: bl.pais, ids: [...bl.ids] }, a0: A3(p) } : {}) };
     (S.vuelos ??= []).push(v); n += g.n; llega = Math.max(llega, v.llega);
     E.max -= g.n * c.vida; g.n = 0; g.hp = 0; g._fusion = true;    // se gastan: no cuentan como perdidos
   }
   aviso(`${fmt(n)} ${TJ.pausa ? (n === 1 ? 'misil saldrá' : 'misiles saldrán') : n === 1 ? 'misil lanzado' : 'misiles lanzados'} contra ${nombre}${alReanudar()}: impacto en ${dur((llega - t) / 36e5)}`, L.some(g => CU[g.k].misil.nuclear) ? 'malo' : '');
   apuntar(false); SEL.clear(); pintaOrdenes(); dirty = true; snap();
 }
+// Lo tuyo que alcanzaría un misil que cae en p: instalaciones en pie y unidades (menos las que se lanzan)
+function loMio(p, r, L) {
+  if (!INST_POS) instalacionesCerca(p, 0);
+  const I = [], n = ejercito().g.filter(g => g.n > 0 && !L.includes(g) && angKm(V3(g.pos), p) < r).reduce((s, g) => s + g.n, 0);
+  for (const [id, q] of INST_POS) if (angKm(p, q) < r && !(S.danos?.[id]?.hp <= 0)) { const i = instInfo(id); if (i.sob === S.jugador.pais) I.push(`${i.nombre} (${i.tipo.toLowerCase()})`); }
+  return [...I.slice(0, 3).map(esc), I.length > 3 ? `${I.length - 3} instalaciones más` : '', n ? `${fmt(n)} ${n === 1 ? 'unidad' : 'unidades'}` : ''].filter(Boolean).join(', ');
+}
+// Un misil lanzado contra una unidad corrige el rumbo si esta se mueve, mientras la tengas a la vista y a CORRIGE_KM como mucho de donde
+// estaba: si no, unos tanques en marcha recorrían varios kilómetros durante el vuelo y siempre caía detrás
+const CORRIGE_KM = 40;
+function corrigeVuelos() {
+  let ve = null;
+  for (const v of S.vuelos) {
+    if (!v.blanco) continue;
+    const a0 = V3(v.a0), e = cercano(vivosDe(v.blanco).filter(x => angKm(V3(x.pos), a0) <= CORRIGE_KM), V3(v.a));
+    if (e && (ve ??= miradas())(v.blanco.pais, V3(e.pos))) v.a = [...e.pos];
+  }
+}
 const VUELO_MIN_H = .3;   // ningún vuelo dura menos de 0,3 h de juego (~7 s reales): que se vea el recorrido
 function tickVuelos(t) {
   if (!S.vuelos?.length) return;
-  defiendeCielo(t);
+  corrigeVuelos(); defiendeCielo(t);
   const ya = S.vuelos.filter(v => v.llega <= t); if (!ya.length) return;
   S.vuelos = S.vuelos.filter(v => v.llega > t); for (const v of ya) impacto(v); snap();
 }
@@ -2733,13 +2757,13 @@ function impacto(v) {
   const c = CU[v.k], m = c.misil, p = V3(v.a), r = m.radio_km, yo = S.jugador.pais, E = ejercito();
   const pais = v.contra || byId.get(idAt(...toUV(p)).o)?.jug, enemigo = pais && pais !== yo && SOB.has(pais) && !S.conquistas?.[pais];
   if (enemigo && !v.enemigo) { guarnicion(pais); if (!S.guerra?.[pais]) { diplo(pais).estado = 'guerra'; guerra(pais); } }
-  let tocadas = 0; const caen = [];
+  let tocadas = 0; const caen = [], mias = new Set();
   if (!INST_POS) instalacionesCerca(p, 0);
   for (const [id, q] of INST_POS) {
     const f = caida(angKm(p, q), r); if (!f) continue;
     const i = instInfo(id), d = S.danos[id] ??= { hp: i.max, max: i.max, pos: A3(q), nombre: i.nombre, tipo: i.tipo }; if (d.hp <= 0) continue;
     d.hp -= m.dano * v.n * f; d.ult = ahora(); tocadas++;
-    if (d.hp <= 0) { d.hp = 0; if (v.enemigo && i.sob !== yo) continue; caen.push(`${i.tipo} ${i.nombre} ${/^(Aeropuerto|Aeródromo|Puerto)/.test(i.tipo) ? 'destruido' : 'destruida'}`); }
+    if (d.hp <= 0) { d.hp = 0; if (v.enemigo && i.sob !== yo) continue; const t = `${i.tipo} ${i.nombre} ${/^(Aeropuerto|Aeródromo|Puerto)/.test(i.tipo) ? 'destruido' : 'destruida'}`; caen.push(t); if (i.sob === yo) mias.add(t); }
   }
   let bajasE = 0, bajasN = 0;
   const golpea = (g, pais) => {
@@ -2754,7 +2778,7 @@ function impacto(v) {
   else for (let i = 0; i < Math.min(6, v.n * 2); i++) { const e1 = p.clone().cross(new THREE.Vector3(0, 1, 0)).normalize(), q = p.clone().addScaledVector(e1, (Math.random() - .5) * r / RT * 2).applyAxisAngle(p, Math.random() * 6.3).normalize(); setTimeout(() => explosion(q, true), i * 160); }
   const nom = `${fmt(v.n)} ${v.n === 1 ? 'misil' : 'misiles'}${m.nuclear ? (v.n === 1 ? ' nuclear' : ' nucleares') : ''}${v.enemigo ? ' de ' + SOB.get(v.enemigo).nombre : ''}`;
   aviso(`Impacto de ${nom} en ${v.nombre}: ${tocadas} ${tocadas === 1 ? 'instalación dañada' : 'instalaciones dañadas'}${caen.length ? `, ${caen.length} destruidas` : ''}${bajasE ? `, ${fmt(bajasE)} bajas enemigas` : ''}${bajasN ? `, ${fmt(bajasN)} bajas propias` : ''}`, bajasN || v.enemigo ? 'malo' : 'bueno', p);
-  for (const t of caen.slice(0, 3)) aviso(t, v.enemigo ? 'malo' : 'bueno');
+  for (const t of caen.slice(0, 3)) aviso(t, v.enemigo || mias.has(t) ? 'malo' : 'bueno');
   if (m.nuclear && enemigo && !v.enemigo) {   // ¿quién responde? el atacado, si es potencia nuclear; si no, su aliado nuclear más fuerte con defensa automática
     const nuc = p => (SOB.get(p)?.cabezas_nucleares || 0) > 0 && !S.conquistas?.[p];
     const quien = nuc(pais) ? pais : [...aliadosDe(pais)].filter(([x, v]) => v === 3 && nuc(x) && x !== yo).sort((a, b) => power(SOB.get(b[0])) - power(SOB.get(a[0])))[0]?.[0];
@@ -3444,9 +3468,14 @@ function separa(L, cant) {
   return out;
 }
 // Tropas enemigas (de países en guerra contigo) cerca de un punto: en tu territorio solo se puede atacar a ellas
-function enemigoCerca(p, km = Math.max(12, 260 / S.zoom)) {
-  for (const pais in S.guerra || {}) if (!rendido(pais)) for (const e of guarnicion(pais)) if (e.hp > 0 && angKm(V3(e._orb ? A3(e._orb[0]) : e.pos), p) <= km) return e;
-  return null;
+// (el más cercano; con «visto», solo los que tienes a la vista)
+function enemigoCerca(p, km = Math.max(12, 260 / S.zoom), visto = false) {
+  let r = null; const ve = visto && miradas();
+  for (const pais in S.guerra || {}) if (!rendido(pais)) for (const e of guarnicion(pais)) {
+    if (e.hp <= 0) continue; const q = V3(e._orb ? A3(e._orb[0]) : e.pos), d = angKm(q, p);
+    if (d <= km && (!ve || ve(pais, q))) { km = d; r = e; }
+  }
+  return r;
 }
 // --- Blancos concretos: atacar a una unidad enemiga (un barco, unos tanques, un pelotón), no a un punto del mapa (Miguel) ---
 // g.blanco = { pais, k, ids, id, lugar, ya }: ids son las guarniciones o refuerzos que reunía el icono pulsado; id, a por cuál va
@@ -3464,7 +3493,7 @@ const blancoDe = g => g.estado === 'atacando' ? g.blanco : null;
 const vivosDe = b => S.conquistas?.[b.pais] || rendido(b.pais) ? [] : guarnicion(b.pais).filter(e => e.hp > 0 && b.ids.includes(e.id));
 const cercano = (L, p) => L.reduce((a, e) => { const d = angKm(p, V3(e.pos)); return !a || d < a[0] ? [d, e] : a; }, null)?.[1];
 // Si una guarnición fijada se divide para enviar refuerzos (o se reúne al volver), lo nuevo también es el blanco
-function heredaBlanco(de, a) { for (const b of [BLANCO, ...(S.ejercito?.g || []).map(g => g.blanco)]) if (b?.ids.includes(de) && !b.ids.includes(a)) b.ids.push(a); }
+function heredaBlanco(de, a) { for (const b of [BLANCO, ...(S.ejercito?.g || []).map(g => g.blanco), ...(S.vuelos || []).map(v => v.blanco)]) if (b?.ids.includes(de) && !b.ids.includes(a)) b.ids.push(a); }
 // Lo que ves de los demás países: lo que tiene a la vista alguna de tus unidades y lo que hay bajo tus satélites
 function miradas() {
   const ojos = (S.ejercito?.g || []).filter(g => g.n > 0 && VISION(g.k) > 0).map(g => [V3(g.pos), VISION(g.k)]), sat = new Set((S.sats || []).filter(s => s.activo).map(s => s.pais));
