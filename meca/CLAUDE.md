@@ -34,12 +34,14 @@ las de Bonitu Plays**: tabla `meca_scores` en el mismo proyecto de Supabase
 (`hhhitgcolifdlbrnfthz`). **Nunca la mezcles con la tabla `scores` del
 trivial.**
 
-- En la pantalla final: nombre o alias (20 caracteres como máximo) y la casilla
-  obligatoria "Soy adulto y estoy acompañando en el juego a un menor" (el
-  público son menores; ver Legal en `docs/BONITU-PLAYS.md`). El formulario solo
-  aparece con más de 0 puntos y se puede guardar una vez por partida.
-- Se muestra el top 10 del mes (`created_at >= día 1`), con la fila recién
-  guardada resaltada. El nombre se pinta con `textContent`, nunca como HTML.
+- En la pantalla final: nombre o alias (20 caracteres como máximo). El
+  formulario solo aparece con más de 0 puntos y se puede guardar una vez por
+  partida. **No hay casilla de adulto**: Miguel pidió quitarla el 2026-12-31
+  (en Bonitu Plays sí la hay). No la vuelvas a poner sin preguntar.
+- Al guardar se redirige a `clasificacion/#<id>` (pedido por Miguel el
+  2026-12-31), que resalta esa fila o avisa si no entra entre las 100 mejores.
+- La pantalla final muestra el top 10 del mes (`created_at >= día 1`). El
+  nombre se pinta con `textContent`, nunca como HTML.
 - El último nombre usado se recuerda en `localStorage` (`meca:nombre`).
 - **Página `clasificacion/`** (bonitu.es/meca/clasificacion/, sin tilde en la
   URL): las 100 mejores puntuaciones **de todos los tiempos; no se reinicia cada

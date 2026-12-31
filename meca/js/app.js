@@ -477,7 +477,6 @@
 
   const formGuardar = $('#form-guardar');
   const inputNombre = $('#nombre');
-  const casillaAdulto = $('#adulto');
   const btnGuardar = $('#btn-guardar');
   const estadoGuardar = $('#estado-guardar');
   const listaClasificacion = $('#lista-clasificacion');
@@ -492,8 +491,8 @@
   const leerClasificacion = () => window.MecaClasificacion.leer({ desde: inicioDeMes(), limite: TOP });
   const guardarPuntuacion = (...args) => window.MecaClasificacion.guardar(...args);
 
-  /** Pinta la clasificación. idPropio resalta la fila recién guardada. */
-  async function cargarClasificacion(idPropio = null) {
+  /** Pinta la clasificación del mes. */
+  async function cargarClasificacion() {
     estadoClasificacion.textContent = 'Cargando…';
     listaClasificacion.textContent = '';
     try {
@@ -501,7 +500,6 @@
       filas.forEach((f, i) => {
         const li = document.createElement('li');
         li.className = 'clasificacion__fila';
-        if (idPropio !== null && f.id === idPropio) li.classList.add('clasificacion__fila--mia');
         const celdasFila = [
           ['clasificacion__pos', `${i + 1}.`],
           ['clasificacion__nombre', f.name],       // textContent: el nombre nunca se interpreta como HTML
@@ -541,11 +539,6 @@
       inputNombre.focus();
       return;
     }
-    if (!casillaAdulto.checked) {
-      estadoGuardar.textContent = 'Un adulto tiene que marcar la casilla para guardar.';
-      casillaAdulto.focus();
-      return;
-    }
     btnGuardar.disabled = true;
     estadoGuardar.textContent = 'Guardando…';
     try {
@@ -553,8 +546,8 @@
       ultimaPartida.guardada = true;
       guardar(CLAVE_NOMBRE, nombre);
       formGuardar.hidden = true;
-      await cargarClasificacion(fila?.id ?? null);
-      estadoClasificacion.textContent = '¡Puntuación guardada!';
+      // La página de clasificación resalta la fila cuyo id va en el #
+      location.href = fila ? `clasificacion/#${fila.id}` : 'clasificacion/';
     } catch (err) {
       console.warn('No se pudo guardar la puntuación:', err);
       estadoGuardar.textContent = 'No se pudo guardar. Inténtalo otra vez.';
