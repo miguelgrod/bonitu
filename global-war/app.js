@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { crearMotor } from './diplomacia.js?v=103';   // motor diplomático sin conexión (sube su ?v= junto con V)
+import { crearMotor } from './diplomacia.js?v=104';   // motor diplomático sin conexión (sube su ?v= junto con V)
 
 // ---------- Constantes ----------
 const R = 100;                     // radio del globo (100 unidades = 6371 km)
@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=103';
+const V = 'v=104';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
