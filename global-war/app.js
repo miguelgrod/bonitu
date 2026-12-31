@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { crearMotor } from './diplomacia.js?v=104';   // motor diplomático sin conexión (sube su ?v= junto con V)
+import { crearMotor } from './diplomacia.js?v=105';   // motor diplomático sin conexión (sube su ?v= junto con V)
 
 // ---------- Constantes ----------
 const R = 100;                     // radio del globo (100 unidades = 6371 km)
@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=104';
+const V = 'v=105';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1142,12 +1142,13 @@ const POR_BASE = 25, MAX_BASES = 8, GRUPO = 5, POR_FILA = 5;
 const ZOOM_ICO = 6, ICO_MAX = 1.75;
 // El reparto (qué sitios se funden, qué cabe) se decide por escalones de zoom con holgura (ZR), no en cada fotograma: así no va y
 // viene en el límite. KI es la escala en ese escalón y ESC, los px de pantalla por radián de globo; --ki, la del zoom exacto
-let KI = 1, JUNTAR_PX = 54, PASO = 48, FILA = 62, ZR = 0, ESC = 1, KV = 1;
+let KI = 1, JUNTAR_PX = 54, PASO = 48, FILA = 62, ZR = 0, ZE = 1, ESC = 1, KV = 1;
 const kiDe = z => 1 + (ICO_MAX - 1) * Math.min(1, Math.max(0, Math.log(z / ZOOM_ICO) / Math.log(ZMAX / ZOOM_ICO)));
 const escDe = z => innerHeight / 2 / Math.tan(FOV * Math.PI / 360) * (R + .3) / ((fitDist() - R) / z - .3), PASO_ZR = Math.log(1.1);
+const zPaso = i => Math.min(ZMAX, Math.exp(i * PASO_ZR)), ponEscala = z => { ZE = z; KI = kiDe(z); ESC = escDe(z); JUNTAR_PX = 54 * KI; PASO = 48 * KI; FILA = 62 * KI; };
 function escalaIconos() {
-  if (!ZR || Math.abs(Math.log(S.zoom / ZR)) > PASO_ZR * .7) ZR = Math.min(ZMAX, Math.exp(Math.round(Math.log(S.zoom) / PASO_ZR) * PASO_ZR));
-  KI = kiDe(ZR); ESC = escDe(ZR); JUNTAR_PX = 54 * KI; PASO = 48 * KI; FILA = 62 * KI;
+  if (!ZR || Math.abs(Math.log(S.zoom / ZR)) > PASO_ZR * .7) ZR = zPaso(Math.round(Math.log(S.zoom) / PASO_ZR));
+  ponEscala(ZR);
   const k = kiDe(S.zoom); KV = k / KI; $('unidades').style.setProperty('--ki', k.toFixed(3));
 }
 // (g.res: unidades que tienen aquí su base y están fuera; se les guarda el hueco para que las demás no se muevan)
@@ -1167,7 +1168,7 @@ function itemsDe(g) {
   for (const k of Object.keys(DOM_DE)) {
     const c = g.t.get(k) || 0, tot = c + (g.res?.get(k) || 0); if (!tot) continue;
     const info = { k, total: c, det: g.det.get(k) };
-    if (tot < GRUPO) for (let i = 0; i < tot; i++) items.push({ k, badge: '', vacio: i >= c, info: { ...info, uno: i + 1 } });
+    if (tot < (g.aa ? 2 : GRUPO)) for (let i = 0; i < tot; i++) items.push({ k, badge: '', vacio: i >= c, info: { ...info, uno: i + 1 } });
     else items.push({ k, badge: c ? corto(c) : '', largo: corto(tot), vacio: !c, info });
   }
   const filas = [], fo = g.fo || FORMA; if (fo === PRIETOS) items.sort((a, b) => !!b.badge - !!a.badge);   // los que llevan globo, delante: si no, taparía a los de la fila de arriba
@@ -2998,15 +2999,36 @@ function enSuSitio(s, dueno) {
   for (const r of [0, 6, 12, 18, 24, 28]) for (let i = 0; i < (r ? 12 : 1); i++) { const o = [Math.cos(i * Math.PI / 6) * r, Math.sin(i * Math.PI / 6) * r]; if (cabe(s, BORDE0, o, dueno)) return o; }
   return [0, 0];
 }
+// Lo mismo para la fila de un sitio, ahora y en los escalones de zoom que quedan: en una costa, los iconos crecen y podían dejar de caber
+function cabraSiempre(s, H) {
+  for (let i = Math.round(Math.log(ZE) / PASO_ZR), p1 = Math.round(Math.log(ZMAX) / PASO_ZR), z = ZE; i <= p1; z = zPaso(++i)) { const f = escDe(z) / ESC, k = kiDe(z) / KI / f; if (!cabe(s, H.map(p => [p[0] * k, p[1] * k]), [s.o[0] / f, s.o[1] / f], s.dueno)) return false; }
+  return true;
+}
 // Sitios quietos en tierra: la fila entera si cabe en su país sin pisar a otro; si no, un solo icono con la tira de lo que reúne
 function colocaTierra(todos) {
   const L = funde(todos, CAJA_X(), CAJA_Y());
-  for (const s of L) { s.dueno = byId.get(deQuien(s, 0, 0).o)?.jug ?? s.pais; s.o = enSuSitio(s, s.dueno); s.caja = cajaPila(s.o); s.pila = !uno(s); }
+  for (const s of L) { s.dueno = byId.get(deQuien(s, 0, 0).o)?.jug ?? s.pais; s.o = enSuSitio(s, s.dueno); s.caja = cajaPila(s.o); s.pila = !uno(s); if (s.t.size > 5) s.caja.y1 += 17 * KI; }   // más de 4 tipos en la tira: dos líneas
   for (const s of L) {
     const H = huecosDe(s, FORMA); if (!s.pila || s.parte) continue;
-    const c = cajaFilas(H, s.o); if (!choca(s, c, L) && !chocaria(s, c, todos) && cabe(s, H, s.o, s.dueno)) { s.pila = false; s.caja = c; }
+    const c = cajaFilas(H, s.o); if (!choca(s, c, L) && !chocaria(s, c, todos) && cabraSiempre(s, H)) { s.pila = false; s.caja = c; }
   }
   return L;
+}
+// Baterías antiaéreas quietas: icono propio, con su número, junto a lo que protegen. Antes se fundían con cualquier base a menos de un
+// icono (unos 90 km con el zoom completo) y no se veía dónde estaban (Miguel). Si su sitio está ocupado, se apartan al hueco libre
+// más cercano de su país; solo se juntan entre ellas si casi coinciden. Devuelve las colocadas y las que no caben (van con su base)
+function colocaAA(todos, tierra) {
+  const L = [], no = [];
+  for (const s of todos) s.aa = true;
+  for (const s of funde(todos, 30 * KI, 34 * KI)) {
+    s.res.clear(); s.pila = false; s.dueno = byId.get(deQuien(s, 0, 0).o)?.jug ?? s.pais;
+    let ang = 0, m = Infinity; const cerca = [...tierra, ...L].filter(o => { const v = separa2(s, o); if (!v) return false; const d = Math.hypot(...v); if (d < m && d < 200 * KI) { m = d; ang = d > 2 ? Math.atan2(-v[1], -v[0]) : 0; } return d < 520 * KI; });
+    const H = huecosDe(s, FORMA), P = [[0, 0]];   // hacia el lado contrario al icono más cercano; si coinciden, a su derecha
+    for (let r = 10; r <= 140; r += 10) for (let i = 0; i < 16; i++) { const g = ang + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 8; P.push([Math.cos(g) * r * KI, Math.sin(g) * r * KI]); }
+    s.o = P.find(o => !choca(s, cajaFilas(H, o), cerca) && cabe(s, BORDE0, o, s.dueno));
+    if (s.o) { s.caja = cajaFilas(H, s.o); L.push(s); } else no.push(s);
+  }
+  return [L, no];
 }
 // Barcos quietos: en el agua, apartados de su puerto (MAR_PX o más) para no tapar la ciudad ni sus unidades; juntos y, si no caben,
 // apretados o un solo icono
@@ -3029,10 +3051,26 @@ function colocaMar(todos, tierra, enTierra) {
 // Grupos en marcha o patrullando: los barcos, siempre en el agua. Cada flota recuerda (FLOTA) su formación y lo que se aparta de la
 // costa, para no dar saltos al avanzar: se aprieta al momento, pero solo se vuelve a abrir pasado segundo y medio
 const FLOTA = new Map(), FORMAS = [JUNTOS, PRIETOS, null];
-function colocaMarcha(L) {
+// Lo que patrulla rodea los demás iconos en vez de pasarles por encima: va al punto libre más cercano (a 130 px como mucho). El desvío
+// cambia poco a poco (RODEO), para que no dé saltos al pasar de un lado a otro
+const RODEO = new Map();
+function rodea(s, otros) {
+  const C = []; s.caja = cajaFilas(huecosDe(s, FORMA), [0, 0]);
+  for (const q of otros) { const v = separa2(s, q); if (v && Math.abs(v[0]) < 500 * KI && Math.abs(v[1]) < 400 * KI) C.push([v[0] + q.caja.x0 - s.caja.x1, v[0] + q.caja.x1 - s.caja.x0, v[1] + q.caja.y0 - s.caja.y1, v[1] + q.caja.y1 - s.caja.y0]); }
+  const libre = (x, y) => !C.some(([a, b, c, d]) => x > a + .01 && x < b - .01 && y > c + .01 && y < d - .01); let o = [0, 0];
+  if (!libre(0, 0)) {
+    let m = 130 * KI; const X = [0, ...C.flatMap(c => [c[0], c[1]])], Y = [0, ...C.flatMap(c => [c[2], c[3]])];
+    for (const x of X) for (const y of Y) { const d = Math.hypot(x, y); if (d < m && libre(x, y)) { m = d; o = [x, y]; } }
+  }
+  const ya = performance.now(), m = RODEO.get(s.id);
+  if (m && ya - m.t < 1000) { const a = 1 - Math.exp((m.t - ya) / 250); o = [m.o[0] + (o[0] - m.o[0]) * a, m.o[1] + (o[1] - m.o[1]) * a]; }
+  if (RODEO.size > 400) RODEO.clear(); RODEO.set(s.id, { t: ya, o });
+  s.caja = cajaFilas(huecosDe(s, FORMA), o); return o;
+}
+function colocaMarcha(L, otros) {
   L = funde(L, JUNTAR_PX, JUNTAR_PX);
   for (const s of L) {
-    s.o = [0, 0]; s.pila = false; const mar = [...s.t.keys()].every(ES_MAR); if (!mar) { huecosDe(s, FORMA); continue; }
+    s.o = [0, 0]; s.pila = false; const mar = [...s.t.keys()].every(ES_MAR); if (!mar) { huecosDe(s, FORMA); if (s.clave.startsWith('orb')) { s.o = rodea(s, otros); otros.push(s); } continue; }
     s.res.clear(); s.mar = true; const ya = performance.now(), m = FLOTA.get(s.id0) || { n: 0, o: [0, 0], t: ya }; FLOTA.set(s.id0, m);
     const P = [m.o, [0, 0]]; for (const r of [10, 20, 30]) for (let i = 0; i < 12; i++) P.push([Math.cos(i * Math.PI / 6) * r * KI, Math.sin(i * Math.PI / 6) * r * KI]);
     const busca = n => { if (!FORMAS[n]) return [0, 0]; const H = huecosDe(s, FORMAS[n]); return P.find(o => cabe(s, H, o, null, true)); };
@@ -3058,18 +3096,39 @@ function sitios(L, ene) {
   }
   return [...M.values()].filter(s => s.t.size);
 }
+// Sitios quietos en tierra y, a su lado, las baterías. Las que no encuentran hueco (países pequeños, mapa alejado) van en el icono de
+// su base. Para que al acercar no se vean y vuelvan a esconderse, una batería solo sale si también cabe en todos los escalones de zoom
+// que quedan: AA_JUNTO guarda, de cada escalón, las que no, y se calcula desde el zoom completo hasta el actual si cambian los sitios
+let AA_JUNTO = { firma: '', pasos: [] };
+function repartoTierra(quietos, ene) {
+  const reparte1 = conBase => {
+    for (;;) {
+      const suelta = p => ES_AA(p[0].k) && !conBase.has(p[0].id), P = new Map(), tierra = [], enTierra = [];
+      for (const s of sitios(quietos.filter(p => !suelta(p)), ene)) { const k = (s.pais || '') + (s.clave || 't'); P.has(k) ? P.get(k).push(s) : P.set(k, [s]); }
+      for (const [k, l] of P) if (!k.endsWith('mar')) { tierra.push(...colocaTierra(l)); enTierra.push(...l); }
+      const [aa, no] = colocaAA(sitios(quietos.filter(suelta), ene), tierra);
+      if (!no.length) return { P, tierra: [...tierra, ...aa], enTierra: [...enTierra, ...aa], conBase };
+      for (const s of no) for (const d of [...s.det.values()].flat()) conBase.add(d.id);
+    }
+  };
+  if (!quietos.some(p => ES_AA(p[0].k))) return reparte1(new Set());
+  const firma = [innerWidth, innerHeight, ...quietos.map(([d, w, c, f]) => d.id + c + (f ? 'f' : '') + w.map(x => x.toFixed(4)))].join(), Z = AA_JUNTO.firma === firma ? AA_JUNTO.pasos : (AA_JUNTO = { firma, pasos: [] }).pasos;
+  const p0 = Math.round(Math.log(ZMAX) / PASO_ZR), n = p0 - Math.round(Math.log(ZR) / PASO_ZR); let antes = new Set();
+  for (let i = 0; i < n; i++) { if (!Z[i]) { ponEscala(zPaso(p0 - i)); Z[i] = reparte1(new Set(antes)).conBase; } antes = Z[i]; }
+  ponEscala(ZR); const r = reparte1(new Set(antes)); Z[n] = r.conBase; return r;
+}
 // Reparto completo. Lo quieto solo se recalcula cuando cambia algo (zoom, tamaño de la ventana, unidades de cada sitio)
 const REP = {};
 function reparto(cual, L, dueno) {
   const quietos = L.filter(p => !p[2] || p[2] === 'mar'), firma = [ZR, innerWidth, innerHeight, ...quietos.map(([d, w, c, f, pt]) => d.id + ':' + d.n + c + (f ? 'f' : '') + (pt || w).map(x => x.toFixed(4)))].join(), m = REP[cual];
   if (!m || m.firma !== firma || m.dueno !== dueno) {
-    const P = new Map(); for (const s of sitios(quietos, cual === 'ene')) { const k = (s.pais || '') + (s.clave || 't'); P.has(k) ? P.get(k).push(s) : P.set(k, [s]); }
-    const tierra = [], enTierra = [], mar = []; for (const [k, l] of P) if (!k.endsWith('mar')) { tierra.push(...colocaTierra(l)); enTierra.push(...l); }
+    const { P, tierra, enTierra } = repartoTierra(quietos, cual === 'ene'), mar = [];
     for (const [k, l] of P) if (k.endsWith('mar')) mar.push(...colocaMar(l, tierra, enTierra));
     for (const s of mar) s.mar = true; REP[cual] = { firma, dueno, L: [...tierra, ...mar] };
   }
   const P = new Map(); for (const s of sitios(L.filter(p => p[2] && p[2] !== 'mar'), cual === 'ene')) { const k = (s.pais || '') + s.clave; P.has(k) ? P.get(k).push(s) : P.set(k, [s]); }
-  return [...REP[cual].L, ...[...P.values()].flatMap(colocaMarcha)];   // lo que se mueve, por encima
+  const otros = [...REP[cual].L];   // lo que hay que rodear: lo quieto y lo que ya patrulla
+  return [...REP[cual].L, ...[...P.values()].flatMap(l => colocaMarcha(l, otros))];   // lo que se mueve, por encima
 }
 // Punto de pantalla de un hueco: los barcos, por su punto del agua (exacto aunque el globo se curve); lo demás, en px. null si no se ve
 function puntoDe(s, x, y, W, H, cam, borde = 80) {
