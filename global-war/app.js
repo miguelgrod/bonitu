@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { crearMotor } from './diplomacia.js?v=106';   // motor diplomático sin conexión (sube su ?v= junto con V)
+import { crearMotor } from './diplomacia.js?v=107';   // motor diplomático sin conexión (sube su ?v= junto con V)
 
 // ---------- Constantes ----------
 const R = 100;                     // radio del globo (100 unidades = 6371 km)
@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=106';
+const V = 'v=107';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1086,11 +1086,10 @@ const layers = { cRoads: 'roads', cRiv: 'riv', cAir: 'air', cPort: 'port', cEn: 
 function syncLayers() { for (const [id, k] of Object.entries(layers)) S[k] = $(id).checked; $('leg').hidden = !S.energy; shared.sky.value = S.skyOn ? 1 : 0; applyCam(); }
 for (const id in layers) $(id).onchange = syncLayers;
 // Desplegables de la barra: «Mapa» (capas) y «Militar» (activos de tu país). Solo uno abierto a la vez
-const MENUS = { mapaBtn: 'capas', milBtn: 'fuerzas', fechaBtn: 'cal' };
+const MENUS = { mapaBtn: 'capas', milBtn: 'fuerzas' };
 function menu(btn) { // btn = id del botón a abrir, o null para cerrar todos
   for (const [b, p] of Object.entries(MENUS)) { $(p).hidden = b !== btn; $(b).setAttribute('aria-expanded', b === btn); }
   if (btn === 'milBtn') pintaFuerzas();
-  if (btn === 'fechaBtn') { const d = new Date(ahora()); calY = d.getUTCFullYear(); calM = d.getUTCMonth(); pintaCal(); }
 }
 const menuAbierto = () => Object.values(MENUS).some(p => !$(p).hidden);
 for (const b in MENUS) $(b).onclick = () => menu($(MENUS[b]).hidden ? b : null);
@@ -2492,7 +2491,7 @@ function sinMunicion(g) {
 
 // --- Modo batalla: barra de batalla y efectos visuales ---
 // Las batallas van en tiempo real, como el resto del juego: ni cámara lenta ni rápida. El reloj solo cambia de velocidad
-// si el jugador pulsa ×1, ×2 o ×5 (Miguel). Duran lo que tarde un bando en caer, retirarse o quedarse sin munición.
+// si el jugador pulsa ×1, ×2, ×5 o ×10 (Miguel). Duran lo que tarde un bando en caer, retirarse o quedarse sin munición.
 const BAT = { on: false, ini: 0, ult: 0, nom: '', nos0: 0, ellos0: 0, nos: 0, ellos: 0, prev: 0, sinMun: false, refr: 0 };
 function modoBatalla(atac, M, recibido) {
   const now = performance.now();
@@ -3933,16 +3932,15 @@ $('yo').onclick = () => S.jugador && select(S.jugador.pais, true);
 // desplazamientos: un caza (600 km/h) recorre 500 km en 20 s reales. Así 1 día de juego dura 9,6 min y 1 año ≈ 58,4 h.
 const SEG_POR_HORA = 24;                                  // segundos reales que dura una hora de juego
 const ANO_MS = 365.2425 * 864e5, K_T = 3600 / SEG_POR_HORA;   // ms de juego por ms real (150)
-const HORAS_POR_ANO = ANO_MS / K_T / 3600e3;              // horas reales que dura un año de juego (≈ 58,4)
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const FECHA = new Intl.DateTimeFormat('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const FECHA_M = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC' });   // móvil: dd/mm/aa
 const FECHA_C = new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: '2-digit', timeZone: 'UTC' });   // móvil estrecho: dd/mm (si no cabe con el año)
 let fechaSinAnio = false;
-let TJ = null, tAncla = 0, calY = 0, calM = 0;            // TJ = { t: fecha de juego en el ancla, inicio, pausa }
+let TJ = null, tAncla = 0;            // TJ = { t: fecha de juego en el ancla, inicio, pausa }
 function ahora() { return !TJ ? 0 : TJ.pausa ? TJ.t : TJ.t + (performance.now() - tAncla) * (TJ.k || K_T); }
 // Cambia el ritmo del reloj (ms de juego por ms real) sin saltos; K_T es el normal
-const KN = () => K_T * (S.vel || 1);   // ritmo normal con la velocidad elegida (×1, ×2, ×5)
+const VELS = [1, 2, 5, 10];   // velocidades del botón ×1
+const KN = () => K_T * (S.vel || 1);   // ritmo normal con la velocidad elegida (VELS)
 function ritmo(k) { if (!TJ || Math.abs((TJ.k || K_T) - k) < K_T * 1e-4) return; TJ.t = ahora(); tAncla = performance.now(); TJ.k = k; pintaReloj(true); }
 function iniciarTiempo(d) {
   if (d) TJ = { ...d };
@@ -3953,10 +3951,10 @@ function iniciarTiempo(d) {
 // El reloj solo lo para el jugador: ningún suceso del juego lo pausa, por grave que sea (Miguel). Excepción: la derrota, que acaba la partida
 function pausar(p = !TJ.pausa) {
   TJ.t = ahora(); tAncla = performance.now(); TJ.pausa = p;
-  pintaReloj(true); if (!$('cal').hidden) pintaCal(); snap(); pantallaEncendida();
+  pintaReloj(true); snap(); pantallaEncendida();
 }
 const diaDe = t => Math.floor(t / 864e5);
-let relojTxt = '', relojDia = -1;
+let relojTxt = '';
 function pintaReloj(forzar) {
   if (!TJ) return;
   const t = ahora(), d = new Date(t), txt = `${(MOVIL.matches ? (fechaSinAnio ? FECHA_C : FECHA_M) : FECHA).format(d)} · ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
@@ -3970,42 +3968,11 @@ function pintaReloj(forzar) {
   $('pausa').setAttribute('aria-label', TJ.pausa ? 'Reanudar el tiempo' : 'Pausar el tiempo');
   $('pausa').title = TJ.pausa ? 'Reanudar' : 'Pausar';
   $('relojBox').classList.toggle('pausado', TJ.pausa);
-  // Con el calendario abierto, se repinta al cambiar de día
-  const dia = diaDe(t);
-  if (dia !== relojDia) { relojDia = dia; if (!$('cal').hidden) pintaCal(); }
 }
 setInterval(pintaReloj, 100);
-function pintaCal() {
-  const t = ahora(), hoy = diaDe(t), ini = diaDe(TJ.inicio), d = new Date(t), Y = d.getUTCFullYear();
-  const primero = Date.UTC(calY, calM, 1), hueco = (new Date(primero).getUTCDay() + 6) % 7, nDias = new Date(Date.UTC(calY, calM + 1, 0)).getUTCDate();
-  let celdas = '';
-  for (let i = 0; i < hueco; i++) celdas += '<span></span>';
-  for (let n = 1; n <= nDias; n++) {
-    const k = diaDe(Date.UTC(calY, calM, n));
-    const cls = [k === hoy && 'hoy', k === ini && 'ini', k >= ini && k < hoy && 'jugado'].filter(Boolean).join(' ');
-    celdas += `<span class="${cls}">${n}</span>`;
-  }
-  const p0 = Date.UTC(Y, 0, 1), p1 = Date.UTC(Y + 1, 0, 1), frac = (t - p0) / (p1 - p0);
-  const resta = Math.round((1 - frac) * HORAS_POR_ANO * 60);
-  $('cal').innerHTML = `<div class="cal-cab"><button data-mes="-1" aria-label="Mes anterior">‹</button><b>${MESES[calM]} ${calY}</b><button data-mes="1" aria-label="Mes siguiente">›</button></div>
-    <div class="cal-sem">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(x => `<span>${x}</span>`).join('')}</div>
-    <div class="cal-dias">${celdas}</div>
-    <dl class="cal-dl">
-      <dt>Día de partida</dt><dd>${fmt(hoy - ini + 1)}</dd>
-      <dt>Año ${Y}</dt><dd>${fmt(frac * 100)} %</dd>
-    </dl>
-    <div class="meter"><i style="width:${frac * 100}%"></i></div>
-    <p class="note">1 hora de juego = ${SEG_POR_HORA} s reales (1 día ≈ ${fmt(864e5 / K_T / 60e3, 1)} min; 1 año ≈ ${fmt(HORAS_POR_ANO, 1)} h). ${TJ.pausa ? 'El tiempo está en pausa.' : `Quedan ~${resta < 90 ? resta + ' min' : fmt(resta / 60, 1) + ' h'} reales para acabar ${Y}.`}</p>
-    <button class="sec cal-p" data-pausa>${TJ.pausa ? 'Reanudar el tiempo' : 'Pausar el tiempo'}</button>`;
-}
-$('cal').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.mes) { calM += +b.dataset.mes; if (calM < 0) { calM = 11; calY--; } if (calM > 11) { calM = 0; calY++; } pintaCal(); }
-  if ('pausa' in b.dataset) pausar();
-});
 $('pausa').onclick = () => pausar();
 function pintaVel() { $('velBtn').textContent = '×' + (S.vel || 1); $('velBtn').title = `Velocidad del tiempo: ×${S.vel || 1} (pulsa para cambiarla)`; }
-$('velBtn').onclick = () => { const L = [1, 2, 5]; S.vel = L[(L.indexOf(S.vel || 1) + 1) % L.length]; ritmo(KN()); pintaVel(); snap(); };
+$('velBtn').onclick = () => { S.vel = VELS[(VELS.indexOf(S.vel || 1) + 1) % VELS.length]; ritmo(KN()); pintaVel(); snap(); };
 
 // ---------- Economía: presupuesto de defensa y tienda ----------
 // El presupuesto de defensa de cada país (SIPRI) crece un 1 % por cada año de juego desde el inicio de la partida y se
@@ -4477,13 +4444,13 @@ const TUTO = [
   ['Órdenes', 'Con unidades seleccionadas, <b>clic derecho</b> en el mapa las mueve; si es una de tus bases, se trasladan allí. Para atacar a <b>una unidad enemiga</b> (un barco, unos tanques…), haz clic en ella: tus unidades la perseguirán hasta destruirla; si no tienes nada seleccionado, verás quién puede hacerlo. En el panel de órdenes: <b>Atacar</b> también vale para un punto del mapa (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base.', null],
   ['Tienda y economía', 'Tu presupuesto de defensa entra poco a poco en tus fondos y crece con tus centrales eléctricas y tus conquistas. En la tienda eliges qué comprar y <b>dónde se entrega</b>; lo que está en camino sale a la izquierda con su barra de progreso. También puedes construir <b>centrales eléctricas</b> donde elijas.', 'tiendaBtn'],
   ['Diplomacia', 'Habla con cualquier país eligiendo un mensaje: alianzas, paz, amenazas o <b>energía</b> (transfiérele capacidad eléctrica o exígele la suya). Si atacas a alguien, <b>sus aliados reaccionan</b>: unos ofrecen mediar y otros te dan un ultimátum.', 'diploBtn'],
-  ['El tiempo', '<b>Espacio</b> pausa el juego: puedes dar órdenes con calma y se cumplen en cuanto lo reanudas. El botón ×1 cambia la velocidad (×2, ×5). Nada más lo detiene: en las batallas y ante cualquier suceso <b>el tiempo sigue</b>.', 'relojBox'],
+  ['El tiempo', '<b>Espacio</b> pausa el juego: puedes dar órdenes con calma y se cumplen en cuanto lo reanudas. El botón ×1 cambia la velocidad (×2, ×5, ×10). Nada más lo detiene: en las batallas y ante cualquier suceso <b>el tiempo sigue</b>.', 'relojBox'],
   ['Registro y ayuda', 'La <b>campana</b> guarda todo lo que pasa; pulsa un suceso para ir a él. El botón <b>?</b> abre la ayuda y repite este recorrido. La partida <b>se guarda sola</b> en este navegador. ¡Suerte!', 'regBtn'],
 ];
 if (TACTIL) {   // en pantallas táctiles, los pasos que hablan de ratón y teclado cambian
   TUTO[1][1] = 'Los iconos con tu bandera son tuyos. <b>Toca</b> un grupo para seleccionarlo y <b>mantén pulsado</b> otro para añadirlo. Si un icono reúne varios tipos, se seleccionan todos y en el panel eliges con cuál te quedas; los iconos pequeños de debajo dicen qué más hay dentro. En «Militar» están todas: toca un tipo («Aviones de combate») para seleccionarlo y verlo en el mapa.';
   TUTO[2][1] = 'Con unidades seleccionadas, <b>mantén pulsado el mapa</b> para moverlas allí; si es una de tus bases, se trasladan. Para atacar a <b>una unidad enemiga</b> (un barco, unos tanques…), tócala: la perseguirán hasta destruirla; si no tienes nada seleccionado, verás quién puede hacerlo. En el panel de órdenes: <b>Atacar</b> también vale para un punto del mapa (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base. <b>Tocar</b> cualquier cosa del mapa te dice qué es.';
-  TUTO[5][1] = 'El botón de pausa para el juego: puedes dar órdenes con calma y se cumplen en cuanto lo reanudas. ×1 cambia la velocidad (×2, ×5). Nada más lo detiene: en las batallas y ante cualquier suceso el tiempo sigue, y el móvil vibra para avisarte.';
+  TUTO[5][1] = 'El botón de pausa para el juego: puedes dar órdenes con calma y se cumplen en cuanto lo reanudas. ×1 cambia la velocidad (×2, ×5, ×10). Nada más lo detiene: en las batallas y ante cualquier suceso el tiempo sigue, y el móvil vibra para avisarte.';
   TUTO[6][1] = 'La <b>campana</b> guarda todo lo que pasa; toca un suceso para ir a él. Las ventanas se cierran con su ✕ o deslizándolas hacia abajo. En el menú <b>Mapa</b> tienes la ayuda (desde la que se repite este recorrido), la música y el sonido. La partida <b>se guarda sola</b> en este navegador. Añade el juego a la pantalla de inicio para jugar a pantalla completa. ¡Suerte!';
 }
 let tutoPaso = 0;
@@ -4510,7 +4477,7 @@ function pintaAyuda() {
       <dt>Espacio</dt><dd>Pausa o reanuda. Las órdenes que des en pausa se cumplen en cuanto reanudas</dd><dt>Esc</dt><dd>Cierra lo último abierto o cancela la orden</dd><dt>+ / − y flechas</dt><dd>Zoom y desplazamiento</dd></dl>`}
     <h3>Cómo se juega</h3><ul class="ay-l">
       <li><b>Objetivos</b>: victoria militar (conquista países) o diplomática (reúne aliados); los tienes en la ficha de tu país.</li>
-      <li><b>Combate</b>: cada unidad tiene vida, ataque, alcance y munición; las batallas van en tiempo real, como el resto del juego (con ×2 o ×5 van más deprisa). Si atacas un punto del mapa, tus unidades disparan a todo lo que tienen a tiro; si atacas a una unidad concreta, van a por ella, la persiguen y solo le disparan a ella.</li>
+      <li><b>Combate</b>: cada unidad tiene vida, ataque, alcance y munición; las batallas van en tiempo real, como el resto del juego (con ×2, ×5 o ×10 van más deprisa). Si atacas un punto del mapa, tus unidades disparan a todo lo que tienen a tiro; si atacas a una unidad concreta, van a por ella, la persiguen y solo le disparan a ella.</li>
       <li><b>Defensa antiaérea</b>: las baterías de la tienda derriban solas los misiles, cazas y helicópteros enemigos que entran en su alcance (el círculo azul al seleccionarlas). Contra un misil nuclear intercontinental, una sola batería falla más de la mitad de las veces: junta varias en tus ciudades.</li>
       <li><b>Drones</b>: se compran en packs de 50. Son baratos: cada ${porTanque(CU.drones)} destruyen un tanque, aunque hacen poco daño a tropas, ciudades e instalaciones. Las tropas y los tanques no pueden derribarlos; sí pueden los cazas, los barcos con defensa antiaérea y las bases aéreas. Sueltan sus dos cargas en una hora de juego y vuelven a su base a rearmarse.</li>
       <li><b>Energía</b>: tus centrales eléctricas suben tu presupuesto. Puedes construir más desde la tienda, en tu país o en los conquistados. En Diplomacia puedes transferir capacidad a un país para mejorar vuestra relación, o exigirle la suya: ceden mejor los amigos y los más débiles, y la relación empeora aunque acepten. La guerra corta estos acuerdos.</li>
@@ -4528,7 +4495,7 @@ $('ayudaBtn').onclick = () => { const el = $('ayuda'); el.hidden = !el.hidden; i
 // Cualquier panel o popup se arrastra desde cualquier punto (en pantallas táctiles, desde su franja superior).
 // Hasta moverse 5 px sigue siendo un clic normal; si se arrastra, el clic se anula para no activar el botón de debajo.
 // La posición se guarda por panel (el popup de partida, por modo) y doble clic en una zona libre lo devuelve a su sitio.
-const MOVIBLES = ['info', 'ficha', 'obra', 'instFicha', 'batalla', 'leg', 'partida', 'capas', 'fuerzas', 'cal', 'rendicion', 'tienda', 'diplo', 'reaccion', 'registro', 'ayuda', 'enCamino'];
+const MOVIBLES = ['info', 'ficha', 'obra', 'instFicha', 'batalla', 'leg', 'partida', 'capas', 'fuerzas', 'rendicion', 'tienda', 'diplo', 'reaccion', 'registro', 'ayuda', 'enCamino'];
 const NO_ARRASTRA = 'input:not([type=checkbox]):not([type=radio]),select,textarea,[contenteditable]';
 const POS = (() => { try { return JSON.parse(localStorage.getItem('gw.pos')) || {}; } catch { return {}; } })();
 const clavePos = el => el.id === 'partida' ? 'partida-' + modo : el.id;
@@ -4620,7 +4587,7 @@ addEventListener('pointerdown', e => { if (!e.target.closest('#buscaBox,#lupaBtn
 $('vistaBtn').onclick = () => setView(S.view === 'pol' ? 'rel' : 'pol');
 $('paisBtn').onclick = () => { if (!S.jugador) return; $('tienda').hidden = $('diplo').hidden = true; S.infoOff = false; select(S.jugador.pais, true); };
 // En móvil los paneles comparten sitio: al abrir uno se cierran los demás, y su botón queda marcado
-const PANELES = { tienda: 'tiendaBtn', diplo: 'diploBtn', capas: 'mapaBtn', fuerzas: 'milBtn', cal: 'fechaBtn', registro: 'regBtn', ayuda: 'ayudaBtn' };
+const PANELES = { tienda: 'tiendaBtn', diplo: 'diploBtn', capas: 'mapaBtn', fuerzas: 'milBtn', registro: 'regBtn', ayuda: 'ayudaBtn' };
 const GRANDES = new Set(['tienda', 'diplo', 'registro', 'ayuda']);   // en la misma esquina: solo uno abierto a la vez
 const obsPaneles = new MutationObserver(ms => {
   const ult = ms.filter(m => m.oldValue !== null && !m.target.hidden).pop()?.target;
@@ -4695,7 +4662,7 @@ addEventListener('popstate', () => {
   ordenaHojas();   // si queda otra abierta, vuelve a apuntar la entrada
 });
 // Deslizar hacia abajo desde la parte de arriba de una ventana la cierra (como las hojas de iOS y Android)
-const DESLIZA = HOJAS.filter(id => id !== 'cal').map(id => '#' + id).join();
+const DESLIZA = HOJAS.map(id => '#' + id).join();
 let desliz = null;
 document.addEventListener('touchstart', e => {
   if (!MOVIL.matches || e.touches.length !== 1) return;
