@@ -474,8 +474,9 @@ export function crearMotor(KB, info) {
   }
 
   // Energía: respuesta a una transferencia o a una exigencia. Lo decide el juego (caso); aquí solo se dice, con el tono del país.
-  // caso: 'recibe' (le cedes), 'cede' o 'niega' (se la exiges; menos = cantidad que sí aceptaría), 'mas' (se niega a ampliar lo que ya te cede), 'retira' (dejas de cederle), 'renuncia'
-  function energia({ ai, yo, jugador, caso, mw, menos, d }) {
+  // caso: 'recibe' (le cedes), 'cede' o 'niega' (se la exiges; menos = cantidad que sí aceptaría), 'mas' (se niega a ampliar lo que ya te cede), 'retira' (dejas de cederle), 'renuncia',
+  // 'compra' (se la vendes, por «pago» al año), 'compra_menos' (solo querría «menos»), 'no_compra', 'corta_venta' (dejas de vendérsela)
+  function energia({ ai, yo, jugador, caso, mw, menos, pago, d }) {
     const P = perfil(ai), duro = ['firme', 'altivo', 'desafiante', 'revolucionario'].includes(P.tono), n = (d.msgs || []).length;
     const T = {
       recibe: [['{pais} agradece este gesto: con {mw} más llega la luz a muchos hogares y empresas. No lo olvidaremos.', 'Aceptamos con gratitud esta transferencia de {mw}, comandante {jug}. Es la clase de cooperación que une a dos países.'],
@@ -492,8 +493,16 @@ export function crearMotor(KB, info) {
         ['{pais} toma nota de lo que valen las promesas de {yo}.', 'Dan y quitan a su antojo. Lo recordaremos.']],
       renuncia: [['{pais} agradece que {yo} renuncie a esa energía. Es un buen paso.', 'Gracias, comandante {jug}: recuperar {mw} es un alivio para nuestra red.'],
         ['Era lo justo. {pais} recupera lo suyo.', 'Bien. Esa energía nunca debió salir de {pais}.']],
+      compra: [['Trato hecho: {pais} pagará {pago} al año por {mw}. Es un buen acuerdo para los dos países.', 'Aceptamos, comandante {jug}. Esos {mw} nos vienen bien, y {pago} al año es un precio razonable.'],
+        ['{pais} compra {mw}. Pagaremos {pago} al año; esperamos un suministro sin interrupciones.', 'De acuerdo: {pago} al año por {mw}. Son negocios, nada más.']],
+      compra_menos: [['{mw} es más de lo que queremos depender de otro país. Con {menos} sí habría trato.', 'Agradecemos la oferta, pero solo nos interesan {menos}.'],
+        ['Demasiado. {pais} compraría {menos}, no más.', 'No vamos a depender de {yo} hasta ese punto. {menos}, como mucho.']],
+      no_compra: [['Agradecemos la oferta, pero {pais} no comprará energía a {yo} por ahora.', 'De momento preferimos otros proveedores, comandante.'],
+        ['{pais} no pondrá su red en manos de {yo}. No hay trato.', 'No compramos energía a quien no nos inspira confianza.']],
+      corta_venta: [['Contábamos con ese suministro, y lo estábamos pagando. Es una decepción.', 'Lamentamos que {yo} rompa el contrato. Buscaremos otro proveedor.'],
+        ['{yo} no cumple sus contratos. {pais} toma nota.', 'Cortar un suministro pagado no se olvida fácilmente.']],
     }[caso === 'niega' && menos ? 'menos' : caso][duro ? 1 : 0];
-    const s = T[(n >> 1) % T.length].replace(/\{pais\}/g, nombre(ai)).replace(/\{yo\}/g, nombre(yo)).replace(/\{jug\}/g, jugador || '').replace(/\{mw\}/g, mw).replace(/\{menos\}/g, menos || '')
+    const s = T[(n >> 1) % T.length].replace(/\{pais\}/g, nombre(ai)).replace(/\{yo\}/g, nombre(yo)).replace(/\{jug\}/g, jugador || '').replace(/\{mw\}/g, mw).replace(/\{menos\}/g, menos || '').replace(/\{pago\}/g, pago || '')
       .replace(/ +([,.:])/g, '$1').replace(/\bde el\b/g, 'del').replace(/\ba el\b/g, 'al');
     return s.replace(/(^[¿¡]?|[.!?] [¿¡]?)(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase());
   }

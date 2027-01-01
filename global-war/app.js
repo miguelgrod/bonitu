@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { crearMotor } from './diplomacia.js?v=109';   // motor diplomático sin conexión (sube su ?v= junto con V)
+import { crearMotor } from './diplomacia.js?v=110';   // motor diplomático sin conexión (sube su ?v= junto con V)
 
 // ---------- Constantes ----------
 const R = 100;                     // radio del globo (100 unidades = 6371 km)
@@ -10,7 +10,7 @@ const KM = R / 6371;               // unidades por km
 const EX = 0;                      // relieve sin desplazar: el sombreado ya lo muestra y evita solapes entre niveles de teselas
 const ZMAX = 20;                   // zoom máximo
 const FOV = 30;
-const V = 'v=109';
+const V = 'v=110';
 const $ = id => document.getElementById(id);
 const MOVIL = matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)');   // misma condición que en index.html
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -742,6 +742,7 @@ function militarPanel(n) {
   <dl>
     ${row('Presupuesto de defensa ' + (TJ ? anioDe(ahora()) : n.gasto_militar_anio || ''), n.gasto_militar_usd ? musd(presupuesto(n.id)) + ' <span class="dif mas">+1 %/año</span>' : 'sin dato')}
     ${row('· de las centrales eléctricas', musd(aporteCentrales(n.id)))}
+    ${ingresoVentas() ? row('· de la venta de energía', musd(ingresoVentas())) : ''}
     ${row('· de países conquistados', aporteConquistas(n.id) ? musd(aporteConquistas(n.id)) : null)}
     ${row('Fondos para compras', S.fondos != null ? musd(S.fondos) : null)}
     ${row('Gasto en % del PIB', n.gasto_militar_pct_pib != null ? fmt(n.gasto_militar_pct_pib, 1) + ' %' : null)}
@@ -1657,7 +1658,7 @@ const enMarchaE = e => e.estado === 'mov' || e.estado === 'combate';
 function guerra(pais, opts = {}) {
   S.guerra ??= {};
   if (!S.guerra[pais]) {
-    if (S.energia?.[pais]) { aviso(`La guerra corta la energía entre ${SOB.get(S.jugador.pais).nombre} y ${SOB.get(pais)?.nombre} (${fmtMW(Math.abs(S.energia[pais]))})`, 'malo'); delete S.energia[pais]; }
+    if (S.energia?.[pais]) { const v = vendida(pais); aviso(`La guerra corta la energía entre ${SOB.get(S.jugador.pais).nombre} y ${SOB.get(pais)?.nombre} (${fmtMW(Math.abs(S.energia[pais]))})${v ? `: dejas de cobrar ${musd(v * S.ventaE[pais])} al año` : ''}`, 'malo'); cortaEnergia(pais); }
     S.guerra[pais] = { desde: ahora(), ult: -Infinity, ...(opts.inicial ? { inicial: true } : {}), ...(opts.por ? { por: opts.por } : {}) };
     if (S.jugador) {   // atacar a un país en paz empeora la relación; a un aliado o en alto el fuego, mucho más
       const d = diplo(pais), antes = d.estado, traicion = antes === 'alianza' || antes === 'alto';
@@ -2031,7 +2032,7 @@ let firmaInfo = '';
 function refrescaInfo() {
   if ($('info').hidden || !S.sel || !S.jugador) return;
   const C = esMio(S.sel) ? cuentas() : null;
-  const f = [S.sel, Math.floor(soberania(S.sel) * 1000), C ? Math.floor((S.fondos || 0) / 1e8) : '', !!S.guerra?.[S.sel]?.rendido, S.conquistas?.[S.sel] || '', C ? JSON.stringify(C.hoy) : '', firmaSat(S.sel), (S.bases || []).map(b => b.id + b.ok).join(), (S.centrales || []).filter(c => c.ok).length, JSON.stringify(S.energia || {}), Object.keys(S.conquistas || {}).length, JSON.stringify(progresoObj())].join('|');
+  const f = [S.sel, Math.floor(soberania(S.sel) * 1000), C ? Math.floor((S.fondos || 0) / 1e8) : '', !!S.guerra?.[S.sel]?.rendido, S.conquistas?.[S.sel] || '', C ? JSON.stringify(C.hoy) : '', firmaSat(S.sel), (S.bases || []).map(b => b.id + b.ok).join(), (S.centrales || []).filter(c => c.ok).length, JSON.stringify(S.energia || {}), JSON.stringify(S.ventaE || {}), Object.keys(S.conquistas || {}).length, JSON.stringify(progresoObj())].join('|');
   if (f === firmaInfo) return;
   const el = $('info'), y = el.scrollTop, prim = !firmaInfo.startsWith(S.sel + '|');
   firmaInfo = f;
@@ -2085,7 +2086,7 @@ function conquistar(pais) {
     E.g.push({ id: ++E.sig, k: e.k, n: e.n, nMax: e.n, hp: e.hp, base: [...base], pos: [...e.pos], lugar: e.lugar, estado: enBase ? 'base' : 'espera', obj: null, objNom: '', radio: 100, mun: c.municion ? e.n * c.municion : undefined });
     E.max += e.n * c.vida; un += e.n;
   }
-  delete S.enemigos[pais]; delete S.guerra[pais]; delete S.energia?.[pais];
+  delete S.enemigos[pais]; delete S.guerra[pais]; cortaEnergia(pais);
   (S.conquistas ??= {})[pais] = yo;
   aplicaConquistas(); iniciarNiebla();
   if ($('reaccion').dataset.a === pais) $('reaccion').hidden = true;
@@ -3914,7 +3915,7 @@ function confirmar(conf) {
   }
   S.jugador = { nombre: nom, pais: S.sel };
   try { localStorage.setItem('gw.nombre', nom); } catch {}
-  iniciarTiempo(null); S.vistos = []; S.enemigos = {}; S.danos = {}; S.ejercito = null; S.guerra = {}; S.conquistas = {}; S.milMax = {}; S.derrota = false; S.fondos = null; S.pedidos = []; S.sats = []; S.vistosPais = []; S.bases = []; S.centrales = []; S.energia = {}; S.ultimatos = []; S.vuelos = []; S.impactos = []; S.represalias = []; S.victoria = null; S.grupos = {}; DEST = {}; TI_BASE = null; $('reaccion').hidden = true; S.diplo = {}; S.diploSel = null;
+  iniciarTiempo(null); S.vistos = []; S.enemigos = {}; S.danos = {}; S.ejercito = null; S.guerra = {}; S.conquistas = {}; S.milMax = {}; S.derrota = false; S.fondos = null; S.pedidos = []; S.sats = []; S.vistosPais = []; S.bases = []; S.centrales = []; S.energia = {}; S.ventaE = {}; S.ultimatos = []; S.vuelos = []; S.impactos = []; S.represalias = []; S.victoria = null; S.grupos = {}; DEST = {}; TI_BASE = null; $('reaccion').hidden = true; S.diplo = {}; S.diploSel = null;
   reponCentrales(); aplicaConquistas(); iniciarNiebla(); S.diploIni = false; iniciarDiplomacia();
   pintaYo(); modoPartida('fin'); select(S.sel, true); dirty = true; LOG.length = 0; logNuevos = 0; pintaRegBtn(); tomaPartida();
   try { if (!localStorage.getItem('gw.tuto')) setTimeout(() => tutorial(true, 0), 1500); } catch {}
@@ -4005,6 +4006,11 @@ function mwEnPie(pais) {
   let mw = 0; PLANTS.forEach((p, i) => { if (p.sob === pais) { const r = S.danos?.['e' + i]; mw += r ? p.mw * Math.max(0, r.hp) / r.max : p.mw; } });
   mwCache.set(pais, { t: ya, mw }); return mw;
 }
+function mwTodos() {   // lo mismo para todos de una pasada (la lista de compradores)
+  const T = new Map(), ya = performance.now(); for (const p of SOB.keys()) T.set(p, 0);
+  PLANTS.forEach((p, i) => { if (!T.has(p.sob)) return; const r = S.danos?.['e' + i]; T.set(p.sob, T.get(p.sob) + (r ? p.mw * Math.max(0, r.hp) / r.max : p.mw)); });
+  for (const [p, mw] of T) mwCache.set(p, { t: ya, mw });
+}
 // Capacidad de la que dispone un país: sus centrales en pie, más la que le transfieren por acuerdo y menos la que cede.
 // S.energia[país] = MW que te transfiere ese país (> 0) o que le transfieres tú (< 0); se pacta en Diplomacia
 function mwNeto(pais) {
@@ -4014,9 +4020,18 @@ function mwNeto(pais) {
 }
 const fmtMW = mw => mw >= 1000 ? `${fmt(mw / 1000, mw < 1e5 && mw % 1000 ? 1 : 0)} GW` : `${fmt(mw)} MW`;
 const aporteCentrales = pais => mwNeto(pais) * ECO.usd_por_mw;
+// Energía vendida: S.ventaE[país] = dólares al año por MW de un acuerdo de S.energia en el que cedes (< 0). Si tus centrales ya no
+// dan para todo lo pactado, se entrega (y se cobra) en proporción
+const vendida = pais => S.ventaE?.[pais] && S.energia?.[pais] < 0 ? -S.energia[pais] : 0;
+function cortaEnergia(pais) { delete S.energia?.[pais]; delete S.ventaE?.[pais]; }
+function ingresoVentas() {
+  const L = Object.keys(S.ventaE || {}).filter(vendida); if (!L.length) return 0;
+  const E = S.energia, hay = mwEnPie(S.jugador.pais) + Object.entries(E).reduce((s, [p, v]) => s + (v > 0 ? Math.min(v, mwEnPie(p)) : 0), 0);
+  return L.reduce((s, p) => s + vendida(p) * S.ventaE[p], 0) * Math.min(1, hay / Math.max(1, cedida()));
+}
 const aporteConquistas = (pais, t = ahora()) => Object.keys(S.conquistas || {}).reduce((s, p) => s + (duenoDe(p) === pais ? presupuestoPropio(p, t) : 0), 0);
 // Presupuesto anual de defensa, en dólares, en la fecha t: el propio, el de los países conquistados y lo que aportan las centrales
-const presupuesto = (pais, t = ahora()) => presupuestoPropio(pais, t) + aporteConquistas(pais, t) + (TJ ? aporteCentrales(pais) : 0);
+const presupuesto = (pais, t = ahora()) => presupuestoPropio(pais, t) + aporteConquistas(pais, t) + (TJ ? aporteCentrales(pais) + (pais === S.jugador?.pais ? ingresoVentas() : 0) : 0);
 function presupuestoPropio(pais, t = ahora()) {
   const g = SOB.get(pais)?.gasto_militar_usd || 0;
   if (!g || !TJ) return g;
@@ -4106,7 +4121,8 @@ function pintaTienda() {
     ${deBase ? `<p class="note">Creando en <b>${esc(deBase.nombre)}</b>${deBase.mar ? '' : ' (sin puerto: los barcos van a tu puerto principal)'}. <button class="ti-x" data-nobase>Volver a la entrega normal</button></p>` : ''}
     <div class="ti-fondos"><div><span>Fondos disponibles</span><b id="tFondos">${musd(f)}</b></div>
       <div><span>Presupuesto de defensa ${anioDe(ahora())}</span><b>${musd(P)}</b><i>+${fmt(ECO.crecimiento_anual * 100)} % cada año · ingresas ${musd(P / 365.2425)} al día de juego</i></div>
-      <div class="ti-en"><span>Centrales eléctricas · ${fmtMW(Math.round(mwNeto(yo)))}</span><b>${musd(aporteCentrales(yo))} al año</b><button class="sec" data-vercen>Construir</button></div></div>
+      <div class="ti-en"><span>Centrales eléctricas · ${fmtMW(Math.round(mwNeto(yo)))}</span><b>${musd(aporteCentrales(yo))} al año</b><button class="sec" data-vercen>Construir</button></div>
+      <div class="ti-en"><span>Energía vendida · ${fmtMW(Object.keys(S.ventaE || {}).reduce((s, p) => s + vendida(p), 0))}</span><b>${Object.keys(S.ventaE || {}).some(vendida) ? musd(ingresoVentas()) + ' al año' : 'Sin contratos'}</b><button class="sec" data-vende>Vender</button></div></div>
     ${TIENDA_GRUPOS.map(([tit, ks]) => `<h3>${tit}</h3><ul class="ti-l">${ks.filter(k => TIENDA[k]).map(fila).join('')}</ul>`).join('')}
     ${centralesHTML()}
     <div id="tPedidos">${pedidosHTML()}</div>`;
@@ -4149,6 +4165,7 @@ $('tienda').addEventListener('click', e => {
   const d = e.target.closest('[data-dest]'); if (d) { TI_AB = TI_AB === d.dataset.dest ? null : d.dataset.dest; pintaTienda(); return; }
   if (e.target.closest('[data-nobase]')) { TI_BASE = null; pintaTienda(); return; }
   if (e.target.closest('[data-vercen]')) return verCentrales();
+  if (e.target.closest('[data-vende]')) { S.diploSel = null; EN_ABRE = null; COMPRAN = true; return abreDiplo(); }
   const ob = e.target.closest('[data-construir]'); if (ob) return empiezaCentral(+ob.dataset.construir);
   const b = e.target.closest('[data-comprar]'); if (!b) return;
   comprar(b.dataset.comprar, udsDe(TIENDA[b.dataset.comprar], b.closest('li').querySelector('[data-cant]').value));
@@ -4340,7 +4357,8 @@ function accionDiplo(pais, a) {
 // El acuerdo queda en S.energia (MW; > 0 los recibes, < 0 los cedes) y cuenta en el presupuesto (mwNeto). Decide el juego, no el
 // texto: vale igual con Claude y sin él. En guerra no hay intercambio, y si estalla una se cortan los acuerdos con ese país
 const ENERG = COMB.energia;
-let EN_ABRE = null;   // 'dar' | 'pedir': cantidades a la vista
+let EN_ABRE = null;   // 'dar' | 'pedir' | 'vender': cantidades a la vista
+let COMPRAN = false;   // la lista de posibles compradores, a la vista
 const cedida = () => Object.values(S.energia || {}).reduce((s, v) => s + Math.max(0, -v), 0);
 // Relación que se gana por ceder «mw» a un país: mucho al principio y cada vez menos, según el tamaño de su red
 const relEnergia = (pais, mw) => Math.round(ENERG.rel_max * (1 - Math.exp(-mw / (ENERG.rel_mw + ENERG.rel_parte * mwEnPie(pais)))));
@@ -4355,12 +4373,53 @@ function cedeEnergia(pais, mw) {
   return d.rel * .5 + (d.estado === 'alianza' ? 25 : 0) + (power(SOB.get(yo)) - power(SOB.get(pais))) * .6 + Math.min(20, Object.values(S.conquistas || {}).filter(x => x === yo).length * 10)
     + (1 - soberania(pais)) * 60 - (P.orgullo ?? .5) * 25 - (P.riv.includes(yo) ? 15 : 0) - (d.traicion ? 15 : 0) - parte * 180 >= 0;
 }
+// --- Venta: el país paga cada año por los MW que le vendes (Miguel). Paga más cuanta menos energía tiene por habitante; compra como
+// mucho una parte de su red (o lo que le falta para un mínimo por habitante) y sin pasar de una parte de su PIB
+const VENTA = ENERG.vender;
+function escasez(pais) {   // de 0 (le sobra) a 1 (le falta casi toda)
+  const w = mwEnPie(pais) * 1e6 / Math.max(1, SOB.get(pais)?.poblacion || 1), [a, b] = VENTA.w_hab;
+  return Math.max(0, Math.min(1, (b - w) / (b - a)));
+}
+const precioVenta = pais => Math.round(VENTA.usd_mw * (VENTA.factor[0] + (VENTA.factor[1] - VENTA.factor[0]) * escasez(pais)) / 1000) * 1000;
+function demanda(pais) { const n = SOB.get(pais); return Math.min(Math.max(mwEnPie(pais) * VENTA.parte_red, (n.poblacion || 0) * VENTA.w_necesita / 1e6), (n.pib_usd || 0) * VENTA.pib_max / precioVenta(pais)); }
+const topeVenta = pais => Math.min(mwEnPie(S.jugador.pais) * ENERG.max_transferir - cedida(), demanda(pais) - vendida(pais));
+// ¿Te compra «mw»? Pesan la relación, la alianza y su necesidad; los rivales y los traicionados desconfían, y depender mucho de ti echa atrás
+function compraEnergia(pais, mw) {
+  const d = diplo(pais), P = MOTOR.perfil(pais), parte = (vendida(pais) + mw) / Math.max(1, demanda(pais));
+  if (parte > 1 + 1e-6) return false;
+  return 10 + d.rel * .5 + (d.estado === 'alianza' ? 25 : 0) + escasez(pais) * 25 - (P.orgullo ?? .5) * 8 - (P.riv.includes(S.jugador.pais) ? 20 : 0) - (d.traicion ? 20 : 0) - parte * 12 >= 0;
+}
+const netoVenta = (pais, mw) => mw * (precioVenta(pais) - ECO.usd_por_mw);   // lo que ganas de verdad: los MW vendidos dejan de contar en tu presupuesto
+// Los países que te comprarían ahora mismo, del que más deja al que menos
+function compradores() {
+  mwTodos(); const yo = S.jugador.pais, L = [];
+  for (const p of SOB.keys()) {
+    if (p === yo || S.conquistas?.[p] || S.energia?.[p] > 0 || (S.energia?.[p] < 0 && !vendida(p)) || !['paz', 'alto', 'alianza'].includes(estadoDiplo(p))) continue;
+    const t = topeVenta(p), mw = ENERG.escalones_mw.filter(x => x <= t && compraEnergia(p, x)).pop(); if (mw) L.push({ p, mw, neto: netoVenta(p, mw) });
+  }
+  return L.sort((a, b) => b.neto - a.neto).slice(0, 12);
+}
+function compradoresHTML() {
+  const L = compradores(), libre = mwEnPie(S.jugador.pais) * ENERG.max_transferir - cedida(), V = Object.keys(S.ventaE || {}).filter(vendida);
+  return `<h3>Vender energía</h3><p class="note">Puedes vender hasta la mitad de tu capacidad: te quedan ${fmtMW(Math.max(0, Math.round(libre)))}. Te pagan cada año; pagan más los países con menos energía por habitante.</p>
+    ${V.length ? `<ul class="en-l en-v">${V.map(p => `<li><button data-venta="${p}"><span class="fl">${bandera(p)}</span><span><b>${esc(SOB.get(p).nombre)}</b><i>Te compra ${fmtMW(vendida(p))} · paga ${musd(vendida(p) * S.ventaE[p])} al año</i></span></button></li>`).join('')}</ul>` : ''}
+    ${L.length ? `<p class="note">${V.length ? 'También comprarían' : 'Comprarían ahora'}:</p><ul class="en-l en-v">${L.map(({ p, mw, neto }) => `<li><button data-venta="${p}"><span class="fl">${bandera(p)}</span><span><b>${esc(SOB.get(p).nombre)}</b><i>Hasta ${fmtMW(mw)} · +${musd(neto)} al año</i></span></button></li>`).join('')}</ul>`
+      : `<p class="note">${libre < ENERG.escalones_mw[0] ? 'No te queda capacidad que vender: construye centrales en la tienda.' : 'Ahora mismo nadie más te compraría energía: mejora tus relaciones.'}</p>`}`;
+}
 function energiaDiplo(pais, que, mw = 0) {
   const yo = S.jugador?.pais, est = estadoDiplo(pais); if (!yo || diploOcupado || !['paz', 'alto', 'alianza'].includes(est)) return;
   const d = diplo(pais), n = SOB.get(pais).nombre, E = S.energia ??= {}, ya = E[pais] || 0, usd = musd(mw * ECO.usd_por_mw), di = txt => d.msgs.push({ de: 'yo', txt, t: ahora() });
-  let caso, rel, menos;
-  if (que === 'dar') {
-    if (ya > 0 || !(mw > 0) || mw > topeEnergia(pais, 'dar') + 1e-6) return;
+  let caso, rel, menos, pago = '';
+  if (que === 'vender') {
+    const v = vendida(pais); if (ya > 0 || (ya < 0 && !v) || !(mw > 0) || mw > topeVenta(pais) + 1e-6) return;
+    di(`Les ofrecemos ${fmtMW(mw)} de nuestra capacidad eléctrica a cambio de ${musd(mw * precioVenta(pais))} al año.`);
+    if (compraEnergia(pais, mw)) {
+      const usdMw = precioVenta(pais), neto = netoVenta(pais, mw); pago = musd(mw * usdMw); (S.ventaE ??= {})[pais] = (v * (S.ventaE[pais] || 0) + mw * usdMw) / (v + mw); E[pais] = ya - mw;
+      caso = 'compra'; rel = v ? 0 : VENTA.rel;   // solo al firmar: si no, se ganaría relación vendiendo a trocitos
+      hecho(pais, 'energia_vende'); aviso(`${n} te compra ${fmtMW(mw)} por ${pago} al año: ${musd(neto)} más al año en tu presupuesto`, 'bueno');
+    } else { menos = ENERG.escalones_mw.filter(x => x < mw && compraEnergia(pais, x)).pop(); caso = menos ? 'compra_menos' : 'no_compra'; rel = 0; aviso(`${n} no quiere comprarte ${fmtMW(mw)}`, 'malo'); }
+  } else if (que === 'dar') {
+    if (vendida(pais) || ya > 0 || !(mw > 0) || mw > topeEnergia(pais, 'dar') + 1e-6) return;
     rel = Math.max(1, relEnergia(pais, mw - ya) - relEnergia(pais, -ya)); E[pais] = ya - mw; caso = 'recibe'; hecho(pais, 'energia_da');
     di(`Les transferimos ${fmtMW(mw)} de nuestra capacidad eléctrica.`); aviso(`Transfieres ${fmtMW(mw)} a ${n}: ${usd} menos al año en tu presupuesto`, 'bueno');
   } else if (que === 'pedir') {
@@ -4369,24 +4428,33 @@ function energiaDiplo(pais, que, mw = 0) {
     if (cedeEnergia(pais, mw)) { E[pais] = ya + mw; caso = 'cede'; rel = -(ali ? X.acepta_aliado : X.acepta); hecho(pais, 'energia_cede'); aviso(`${n} te transfiere ${fmtMW(mw)}: ${usd} más al año en tu presupuesto`, 'bueno'); }
     else { caso = ya ? 'mas' : 'niega'; rel = -(ali ? X.niega_aliado : X.niega); menos = ENERG.escalones_mw.filter(x => x < mw && cedeEnergia(pais, x)).pop(); hecho(pais, 'energia_niega'); aviso(`${n} se niega a transferirte ${fmtMW(mw)}`, 'malo'); }
   } else if (que === 'fin' && ya) {
-    mw = Math.abs(ya); delete E[pais];
-    if (ya < 0) { caso = 'retira'; rel = -relEnergia(pais, mw) - ENERG.retirar; hecho(pais, 'energia_retira'); di(`Dejamos de transferirles energía: recuperamos ${fmtMW(mw)}.`); aviso(`Dejas de transferir energía a ${n}: recuperas ${fmtMW(mw)}`); }
+    const v = vendida(pais), cobro = v && musd(v * S.ventaE[pais]); mw = Math.abs(ya); cortaEnergia(pais);
+    if (v) { caso = 'corta_venta'; rel = -VENTA.romper; hecho(pais, 'energia_corta'); di(`Dejamos de venderles energía: recuperamos ${fmtMW(mw)}.`); aviso(`Dejas de vender energía a ${n}: recuperas ${fmtMW(mw)} y dejas de cobrar ${cobro} al año`); }
+    else if (ya < 0) { caso = 'retira'; rel = -relEnergia(pais, mw) - ENERG.retirar; hecho(pais, 'energia_retira'); di(`Dejamos de transferirles energía: recuperamos ${fmtMW(mw)}.`); aviso(`Dejas de transferir energía a ${n}: recuperas ${fmtMW(mw)}`); }
     else { caso = 'renuncia'; rel = ENERG.retirar; hecho(pais, 'energia_renuncia'); di(`Renunciamos a la energía que nos transfieren (${fmtMW(mw)}).`); aviso(`Renuncias a la energía de ${n} (${fmtMW(mw)})`); }
   } else return;
   d.rel = Math.max(-100, Math.min(100, d.rel + rel)); EN_ABRE = null;
-  d.msgs.push({ de: 'ellos', txt: MOTOR.energia({ ai: pais, yo, jugador: S.jugador.nombre, caso, mw: fmtMW(mw), menos: menos && fmtMW(menos), d }), t: ahora() });
+  d.msgs.push({ de: 'ellos', txt: MOTOR.energia({ ai: pais, yo, jugador: S.jugador.nombre, caso, mw: fmtMW(mw), menos: menos && fmtMW(menos), pago, d }), t: ahora() });
   while (d.msgs.length > 60) d.msgs.shift();
   pintaDiplo(); if (!$('tienda').hidden) pintaTienda(); dirty = true; snap();
 }
 // Botones de energía de la conversación: transferir o exigir y, si ya hay acuerdo, ampliarlo o darlo por terminado
 function energiaBotones(pais) {
   const ya = S.energia?.[pais] || 0, b = (en, t) => `<button class="sec" data-en="${en}" ${en === 'fin' ? '' : `aria-expanded="${EN_ABRE === en}"`} ${diploOcupado ? 'disabled' : ''}>${t}</button>`;
-  return (ya <= 0 ? b('dar', ya ? 'Transferir más energía' : 'Transferir energía') : '') + (ya >= 0 ? b('pedir', ya ? 'Exigir más energía' : 'Exigir energía') : '') + (ya ? b('fin', ya < 0 ? 'Dejar de transferir energía' : 'Renunciar a su energía') : '');
+  const otros = EN_ABRE === 'vender' ? '<button class="sec" data-compran>Ver otros compradores</button>' : '';
+  if (vendida(pais)) return b('vender', 'Vender más energía') + b('fin', 'Dejar de vender energía') + otros;
+  return (ya ? '' : b('vender', 'Vender energía') + otros) + (ya <= 0 ? b('dar', ya ? 'Transferir más energía' : 'Transferir energía') : '') + (ya >= 0 ? b('pedir', ya ? 'Exigir más energía' : 'Exigir energía') : '') + (ya ? b('fin', ya < 0 ? 'Dejar de transferir energía' : 'Renunciar a su energía') : '');
 }
 function energiaPanel(pais) {
-  const ya = S.energia?.[pais] || 0, n = esc(SOB.get(pais).nombre);
-  const hay = ya ? `<p class="note">${ya < 0 ? `Transfieres ${fmtMW(-ya)} a ${n}: ${musd(-ya * ECO.usd_por_mw)} menos al año en tu presupuesto.` : `${n} te transfiere ${fmtMW(ya)}: ${musd(ya * ECO.usd_por_mw)} más al año en tu presupuesto.`}</p>` : '';
-  if (!EN_ABRE || (EN_ABRE === 'dar' ? ya > 0 : ya < 0)) return hay;
+  const ya = S.energia?.[pais] || 0, n = esc(SOB.get(pais).nombre), v = vendida(pais);
+  const hay = ya ? `<p class="note">${v ? `Vendes ${fmtMW(v)} a ${n}: te paga ${musd(v * S.ventaE[pais])} al año.` : ya < 0 ? `Transfieres ${fmtMW(-ya)} a ${n}: ${musd(-ya * ECO.usd_por_mw)} menos al año en tu presupuesto.` : `${n} te transfiere ${fmtMW(ya)}: ${musd(ya * ECO.usd_por_mw)} más al año en tu presupuesto.`}</p>` : '';
+  if (EN_ABRE === 'vender' && (v || !ya)) {
+    const pr = precioVenta(pais), t = topeVenta(pais), L = ENERG.escalones_mw.filter(x => x <= t).slice(-4);
+    return `${hay}<div class="dl-en"><b>¿Cuánta capacidad vendes a ${n}?</b>
+    <span>Paga ${musd(pr)} al año por MW${escasez(pais) > .6 ? ': le falta energía' : ''}. La cifra de cada botón ya descuenta lo que esa capacidad deja de aportar a tu presupuesto. Puede negarse si la relación es mala o es demasiada.</span>
+    <div>${L.map(x => `<button class="pri" data-mw="${x}" aria-label="Vender ${fmtMW(x)}">${fmtMW(x)}<small>+${musd(netoVenta(pais, x))}/año</small></button>`).join('') || `<i>${mwEnPie(S.jugador.pais) * ENERG.max_transferir - cedida() < ENERG.escalones_mw[0] ? 'No te queda capacidad que vender: construye centrales en la tienda.' : v ? 'Ya le vendes toda la que puede comprar.' : 'No puede permitirse comprar energía.'}</i>`}</div></div>`;
+  }
+  if (!EN_ABRE || EN_ABRE === 'vender' || (EN_ABRE === 'dar' ? v || ya > 0 : ya < 0)) return hay;
   const L = cantidades(pais, EN_ABRE), dar = EN_ABRE === 'dar';
   return `${hay}<div class="dl-en"><b>${dar ? `¿Cuánta capacidad transfieres a ${n}?` : `¿Cuánta capacidad exiges a ${n}?`}</b>
     <span>${dar ? `Tienes ${fmtMW(Math.round(mwNeto(S.jugador.pais)))}. Lo que transfieras deja de contar en tu presupuesto y mejora la relación.` : `Tiene ${fmtMW(Math.round(mwNeto(pais)))}. Exigir empeora la relación, acepte o no; cuanto más pidas, más fácil es que se niegue.`}</span>
@@ -4395,8 +4463,8 @@ function energiaPanel(pais) {
 // Filas de la ficha de país sobre la energía pactada (enPanel)
 function filasEnergia(id) {
   const E = S.jugador && S.energia || {}, L = Object.entries(E); if (!L.length) return '';
-  if (!esMio(id)) return !E[id] ? '' : E[id] > 0 ? row('Te transfiere', fmtMW(E[id])) : row('Recibe de ti', fmtMW(-E[id]));
-  return L.map(([p, v]) => row(`${v > 0 ? 'Recibes de' : 'Transfieres a'} ${esc(SOB.get(p)?.nombre || p)}`, `<span class="dif ${v > 0 ? 'mas' : 'menos'}">${v > 0 ? '+' : '−'}${fmtMW(Math.abs(v))}</span>`)).join('') + row('Capacidad disponible', fmtMW(Math.round(mwNeto(id))));
+  if (!esMio(id)) return !E[id] ? '' : E[id] > 0 ? row('Te transfiere', fmtMW(E[id])) : row(vendida(id) ? 'Te compra' : 'Recibe de ti', fmtMW(-E[id]));
+  return L.map(([p, v]) => row(`${v > 0 ? 'Recibes de' : vendida(p) ? 'Vendes a' : 'Transfieres a'} ${esc(SOB.get(p)?.nombre || p)}`, `<span class="dif ${v > 0 ? 'mas' : 'menos'}">${v > 0 ? '+' : '−'}${fmtMW(Math.abs(v))}</span>`)).join('') + row('Capacidad disponible', fmtMW(Math.round(mwNeto(id))));
 }
 // De momento no se escriben mensajes: se elige uno de estos (Miguel). Con ESCRIBIR = true vuelve el campo de texto
 const ESCRIBIR = false;
@@ -4416,7 +4484,8 @@ function pintaDiplo() {
   const sel = S.diploSel && SOB.has(S.diploSel) && S.diploSel !== yo ? S.diploSel : null;
   const abiertos = new Set([...Object.keys(S.diplo || {}).filter(p => S.diplo[p].msgs.length), ...Object.keys(S.guerra || {}), ...(SOB.get(yo).fronteras || [])].filter(p => SOB.has(p) && p !== yo && !S.conquistas?.[p]));
   const chip = p => `<button class="dl-c${p === sel ? ' on' : ''}" data-pais="${p}"><span class="fl">${bandera(p)}</span>${esc(SOB.get(p).nombre)}${S.diplo?.[p]?.nuevo ? `<em>${S.diplo[p].nuevo}</em>` : ''}<i class="e-${estadoDiplo(p)}"></i></button>`;
-  let conv = '<p class="note dl-vacio">Elige un país o búscalo para empezar una conversación.</p>';
+  if (sel) COMPRAN = false;
+  let conv = COMPRAN ? compradoresHTML() : '<p class="note dl-vacio">Elige un país o búscalo para empezar una conversación.</p><div class="dl-sug"><button class="sec" data-compran>¿Quién me compraría energía?</button></div>';
   if (sel) {
     if (diplo(sel).nuevo) { diplo(sel).nuevo = 0; pintaNuevos(); }
     const d = diplo(sel), est = estadoDiplo(sel), n = SOB.get(sel), pc = (d.rel + 100) / 2;
@@ -4441,6 +4510,8 @@ function pintaDiplo() {
 $('diplo').addEventListener('click', e => {
   if (e.target.closest('.cerrar')) { $('diplo').hidden = true; return; }
   const c = e.target.closest('[data-pais]'); if (c) { S.diploSel = c.dataset.pais; EN_ABRE = null; pintaDiplo(); return; }
+  if (e.target.closest('[data-compran]')) { S.diploSel = null; EN_ABRE = null; COMPRAN = true; pintaDiplo(); return; }
+  const ve = e.target.closest('[data-venta]'); if (ve) { S.diploSel = ve.dataset.venta; EN_ABRE = 'vender'; pintaDiplo(); $('diplo').querySelector('.dl-en')?.scrollIntoView({ block: 'nearest' }); return; }
   const en = e.target.closest('[data-en]'), mw = e.target.closest('[data-mw]');
   if (mw && S.diploSel && EN_ABRE) return energiaDiplo(S.diploSel, EN_ABRE, +mw.dataset.mw);
   if (en && S.diploSel) { if (en.dataset.en === 'fin') return energiaDiplo(S.diploSel, 'fin'); EN_ABRE = EN_ABRE === en.dataset.en ? null : en.dataset.en; pintaDiplo(); $('diplo').querySelector('.dl-en')?.scrollIntoView({ block: 'nearest' }); return; }
@@ -4458,7 +4529,7 @@ const TUTO = [
   ['Tus unidades', 'Los iconos con tu bandera son tuyos. <b>Clic</b> selecciona un grupo, <b>⇧ + clic</b> añade otro y <b>⇧ + arrastrar</b> dibuja un recuadro. Si un icono reúne varios tipos, se seleccionan todos y en el panel eliges con cuál te quedas. <b>Ctrl + 1…9</b> guarda la selección y <b>1…9</b> la recupera. En «Militar» están todas: pulsa un tipo («Aviones de combate») para seleccionarlo y verlo en el mapa.', 'milBtn'],
   ['Órdenes', 'Con unidades seleccionadas, <b>clic derecho</b> en el mapa las mueve; si es una de tus bases, se trasladan allí. Para atacar a <b>una unidad enemiga</b> (un barco, unos tanques…), haz clic en ella: tus unidades la perseguirán hasta destruirla; si no tienes nada seleccionado, verás quién puede hacerlo. En el panel de órdenes: <b>Atacar</b> también vale para un punto del mapa (o <b>Lanzar</b>, los misiles), defender, ocultarse y volver a base.', null],
   ['Tienda y economía', 'Tu presupuesto de defensa entra poco a poco en tus fondos y crece con tus centrales eléctricas y tus conquistas. En la tienda eliges qué comprar y <b>dónde se entrega</b>; lo que está en camino sale a la izquierda con su barra de progreso. También puedes construir <b>centrales eléctricas</b> donde elijas.', 'tiendaBtn'],
-  ['Diplomacia', 'Habla con cualquier país eligiendo un mensaje: alianzas, paz, amenazas o <b>energía</b> (transfiérele capacidad eléctrica o exígele la suya). Si atacas a alguien, <b>sus aliados reaccionan</b>: unos ofrecen mediar y otros te dan un ultimátum.', 'diploBtn'],
+  ['Diplomacia', 'Habla con cualquier país eligiendo un mensaje: alianzas, paz, amenazas o <b>energía</b> (véndele capacidad eléctrica, transfiérela o exígele la suya). Si atacas a alguien, <b>sus aliados reaccionan</b>: unos ofrecen mediar y otros te dan un ultimátum.', 'diploBtn'],
   ['El tiempo', '<b>Espacio</b> pausa el juego: puedes dar órdenes con calma y se cumplen en cuanto lo reanudas. El botón ×1 cambia la velocidad (×2, ×5, ×10). Nada más lo detiene: en las batallas y ante cualquier suceso <b>el tiempo sigue</b>.', 'relojBox'],
   ['Registro y ayuda', 'La <b>campana</b> guarda todo lo que pasa; pulsa un suceso para ir a él. El botón <b>?</b> abre la ayuda y repite este recorrido. La partida <b>se guarda sola</b> en este navegador. ¡Suerte!', 'regBtn'],
 ];
@@ -4496,7 +4567,7 @@ function pintaAyuda() {
       <li><b>Misiles antisubmarinos</b>: se compran en la tienda y se lanzan desde tierra contra un submarino enemigo que tengas a la vista (acerca barcos o aviones para descubrirlo). Uno basta para hundir un submarino convencional; para uno nuclear hacen falta dos.</li>
       <li><b>Defensa antiaérea</b>: las baterías de la tienda derriban solas los misiles, cazas y helicópteros enemigos que entran en su alcance (el círculo azul al seleccionarlas). Contra un misil nuclear intercontinental, una sola batería falla más de la mitad de las veces: junta varias en tus ciudades.</li>
       <li><b>Drones</b>: se compran en packs de 50. Son baratos: cada ${porTanque(CU.drones)} destruyen un tanque, aunque hacen poco daño a tropas, ciudades e instalaciones. Las tropas y los tanques no pueden derribarlos; sí pueden los cazas, los barcos con defensa antiaérea y las bases aéreas. Sueltan sus dos cargas en una hora de juego y vuelven a su base a rearmarse.</li>
-      <li><b>Energía</b>: tus centrales eléctricas suben tu presupuesto. Puedes construir más desde la tienda, en tu país o en los conquistados. En Diplomacia puedes transferir capacidad a un país para mejorar vuestra relación, o exigirle la suya: ceden mejor los amigos y los más débiles, y la relación empeora aunque acepten. La guerra corta estos acuerdos.</li>
+      <li><b>Energía</b>: tus centrales eléctricas suben tu presupuesto. Puedes construir más desde la tienda, en tu país o en los conquistados. También puedes <b>venderla</b>: el botón «Vender» de la tienda enseña qué países te la comprarían y cuánto pagarían al año. En Diplomacia puedes además transferirla gratis para mejorar vuestra relación, o exigir la suya: ceden mejor los amigos y los más débiles, y la relación empeora aunque acepten. La guerra corta estos acuerdos.</li>
       <li><b>Partida guardada</b>: se guarda sola en este navegador; al volver, pulsa «Continuar partida» y sigue donde la dejaste (el tiempo no corre mientras no juegas). Hay una sola: empezar otra la sustituye, y se pierde si borras los datos del navegador.</li>
       <li><b>Soberanía</b>: un país se rinde al perder el 85 % de sus fuerzas e instalaciones; entonces puedes conquistarlo.</li>
       <li><b>Niebla de guerra</b>: solo ves lo que alcanzan tus unidades y tus satélites; nunca las cifras militares ajenas.</li>
